@@ -58,7 +58,7 @@ export function cleanRich(input, max = 20000) {
     if (tag === 'a') {
       const h = m[3].match(/\bhref\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i);
       const raw = decode(h ? h[2] ?? h[3] ?? h[4] ?? '' : '');
-      const href = /^page:\w+$/.test(raw) ? raw : safeUrl(raw);
+      const href = /^page:\w+(#[\w-]+)?$/.test(raw) ? raw : safeUrl(raw);
       if (!href || stack.includes('a')) continue;
       out.push(`<a href="${esc(href)}">`);
     } else {

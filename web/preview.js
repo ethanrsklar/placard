@@ -4,7 +4,7 @@ import { makeCtx, renderParts } from '../shared/render.js';
 
 export function parts(doc, pageId, media, siteId, edit, look) {
   const page = doc.pages.find((p) => p.id === pageId && (p.kind === 'page' || p.kind === 'item')) || doc.pages.find((p) => p.id === doc.home);
-  return { page: page.id, ...renderParts(makeCtx({ doc, page, media, siteId, edit, look, base: BASE })) };
+  return { page: page.id, ...renderParts(Object.assign(makeCtx({ doc, page, media, siteId, edit, look, base: BASE }), { still: true })) };
 }
 export const FRAME = LOCAL ? BASE + '/preview.html' : '/preview';
 // Posts a rendering to a preview frame. Each uploaded file it mentions is sent along once.

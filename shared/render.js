@@ -2,7 +2,7 @@
 import { esc, safeUrl, slugify, uid, isHex, getPath, isTz, zoned, allSections, wordsOf, webVideo, WEB_ID } from './util.js';
 import { cleanRich, plain } from './sanitize.js';
 import { cleanTheme, cleanField, themeCss, readableOn, legible, contrast, scheme, mix } from './theme.js';
-import { SECTIONS, cleanSection, cleanFields, clip } from './sections.js';
+import { NEWTAB, SECTIONS, cleanSection, cleanFields, clip } from './sections.js';
 import { wrap } from './grid.js';
 import { COLLECTIONS, GROUPS, itemTop, itemEnd, isLive, accessOf, pathOf, parentOf, usesStore, jsonLd } from './collections.js';
 import { cleanLocks } from './locks.js';
@@ -18,7 +18,7 @@ const side = (h) => h.layout === 'side', menuOnly = (h) => h.layout === 'overlay
 export const HEADER_FIELDS = [
   ...tabbed('Content', [
     { key: 'sub', type: 'text', label: 'Line under the name', max: 120, ph: 'Preparing tomorrow\u2019s workforce' }, { key: 'both', type: 'toggle', label: 'Show the name beside the logo', def: false },
-    { key: 'cta', type: 'text', label: 'Button text', hint: 'Empty for no button' }, { key: 'ctaHref', type: 'link', label: 'Button link', when: (h) => !!h.cta }, { key: 'cta2', type: 'text', label: 'Second button', when: (h) => !!h.cta }, { key: 'cta2Href', type: 'link', label: 'Second button link', when: (h) => !!h.cta && !!h.cta2 },
+    { key: 'cta', type: 'text', label: 'Button text', hint: 'Empty for no button' }, { key: 'ctaHref', type: 'link', label: 'Button link', when: (h) => !!h.cta }, { key: 'ctaNew', type: 'toggle', label: 'Open in a new tab', def: false, when: (h) => !!h.cta }, { key: 'cta2', type: 'text', label: 'Second button', when: (h) => !!h.cta }, { key: 'cta2Href', type: 'link', label: 'Second button link', when: (h) => !!h.cta && !!h.cta2 }, { key: 'cta2New', type: 'toggle', label: 'Open the second button in a new tab', def: false, when: (h) => !!h.cta && !!h.cta2 },
     { key: 'social', type: 'toggle', label: 'Show social links', def: false }, { key: 'search', type: 'toggle', label: 'Show search', def: true }, { key: 'translate', type: 'toggle', label: 'Show a translate menu', hint: 'Opens the page in Google Translate', def: false }, { key: 'langs', type: 'text', label: 'Languages', hint: 'Language codes with commas between them', def: 'es, uk, ru, zh-CN, vi, ko, ar, hi', when: (h) => h.translate }, { key: 'account', type: 'toggle', label: 'Show a link to member accounts', def: false, server: true }, { key: 'cart', type: 'select', label: 'Cart', options: o2(['icon', 'Icon'], ['word', 'The word Cart']), def: 'icon' }]),
   ...tabbed('Layout', [
     { key: 'layout', type: 'select', label: 'Layout', options: [['left', 'Name left, links right'], ['center', 'Centered, stacked'], ['split', 'Links left, name centered'], ['side', 'Sidebar'], ['float', 'Floating bar'], ['overlay', 'Menu button only']], def: 'left' },
@@ -162,10 +162,11 @@ export function makeCtx({ doc, page, media = {}, siteId = '', edit = false, isSt
       if ((m = s.match(/^media:([\w-]+)$/))) { const f = c.media(m[1]); return f ? f.src(2560) : ''; }
       return safeUrl(s);
     },
-    href(link) {
+    // Links open in the same tab, so the Back button always works. A button can ask for a new tab, and then says so.
+    href(link, newTab) {
       const u = c.resolve(link);
       const pg = (edit || look) && /^page:(\w+)/.exec(link || '');
-      return `${u ? `href="${esc(u)}"` : edit ? 'href="#"' : ''}${pg ? ` data-page="${pg[1]}"` : ''}`; // Links open in the same tab, so the Back button always works.
+      return `${u ? `href="${esc(u)}"` : edit ? 'href="#"' : ''}${pg ? ` data-page="${pg[1]}"` : ''}${u && newTab ? ' target="_blank" rel="noopener"' : ''}`;
     },
     text(s, key, tag, cls, ph, extra = '') {
       const v = getPath(s, key) || '';
@@ -255,8 +256,8 @@ export function renderHeader(c) {
   const brand = `<a class="brand${h.both && logo ? ' both' : ''}" ${c.href('page:' + doc.home)}>${h.sub ? `<span class="bn">${name}</span><small>${esc(h.sub)}</small>` : name}</a>`;
   const links = navLinks(c);
   const soc = h.social ? socials(c) : '';
-  const cta = h.cta ? `<a class="btn hcta" ${c.href(h.ctaHref)}>${esc(h.cta)}</a>${h.cta2 ? `<a class="btn hcta two" ${c.href(h.cta2Href)}>${esc(h.cta2)}</a>` : ''}` : '';
-  const tools = (cta && h.ctaPhone ? `<a class="btn hcta mob" ${c.href(h.ctaHref)}>${esc(h.cta)}</a>` : '') + (h.search ? `<button type="button" data-find>${ICON.find}<span class="tl2">Search</span></button>` : '') + (h.translate ? translate(c) : '') + (h.account && !c.static && doc.members.on ? `<a href="/account" aria-label="Your account">${ICON.user}</a>` : '') + (hasCart(c) ? `<button type="button" data-cart aria-label="Cart">${h.cart === 'word' ? 'Cart' : ICON.bag}<b hidden></b></button>` : '');
+  const cta = h.cta ? `<a class="btn hcta" ${c.href(h.ctaHref, h.ctaNew)}>${esc(h.cta)}${h.ctaNew ? NEWTAB : ''}</a>${h.cta2 ? `<a class="btn hcta two" ${c.href(h.cta2Href, h.cta2New)}>${esc(h.cta2)}${h.cta2New ? NEWTAB : ''}</a>` : ''}` : '';
+  const tools = (cta && h.ctaPhone ? `<a class="btn hcta mob" ${c.href(h.ctaHref, h.ctaNew)}>${esc(h.cta)}${h.ctaNew ? NEWTAB : ''}</a>` : '') + (h.search ? `<button type="button" data-find>${ICON.find}<span class="tl2">Search</span></button>` : '') + (h.translate ? translate(c) : '') + (h.account && !c.static && doc.members.on ? `<a href="/account" aria-label="Your account">${ICON.user}</a>` : '') + (hasCart(c) ? `<button type="button" data-cart aria-label="Cart">${h.cart === 'word' ? 'Cart' : ICON.bag}<b hidden></b></button>` : '');
   const t = doc.theme, ground = isHex(h.bg) ? h.bg : { base: t.bg, tint: t.tint, inverse: t.fg, accent: t.accent }[h.scheme]; // What the links sit on.
   const tone = h.scheme === 'base' ? '' : ' sc-' + h.scheme;
   const cls = [`hd hd-${h.layout}`, h.sticky && 'sticky', h.sticky && h.stick === 'back' && 'back', h.line && 'hl', h.width === 'inset' && 'inset', h.tall !== 'auto' && 'ht-' + h.tall, h.place !== 'right' && 'np-' + h.place, h.shadow && 'hsh', h.active !== 'line' && 'ha-' + h.active, h.ctaLook !== 'theme' && 'hb-' + h.ctaLook, h.menuAlign === 'center' && 'mc', h.menuSize !== 'm' && 'ms-' + h.menuSize, h.navFont === 'heading' && 'nf', h.cur === 'same' ? 'hcs' : 'hc-' + h.cur, isHex(h.hovT) && 'hvt', h.brandFx !== 'none' && 'bf-' + h.brandFx, h.cta && h.ctaFx !== 'theme' && 'cf-' + h.ctaFx, h.dropFx !== 'slide' && 'df-' + h.dropFx, h.dropLook !== 'card' && 'dl-' + h.dropLook, h.menuFx !== 'fade' && 'mf-' + h.menuFx, h.sticky && h.shrink && h.layout !== 'side' && 'shr', h.intro !== 'none' && !c.edit && 'in-' + h.intro].filter(Boolean).join(' ') + tone;

@@ -8,6 +8,7 @@ import { Dashboard as Board } from './dashboard.js';
 import { A, Icon, IconBtn, Menu, Modal, Spinner, Toasts, ask, copy, del, fail, get, go, here, patch, post, put, size, toast, useForm, when } from './ui.js';
 import { Thumb } from './preview.js';
 import { Workspace } from './editor.js';
+import { calendarPage } from './items.js';
 import { Library, Picker } from './library.js';
 import { AltDialog } from './accesspanel.js';
 import { checkSite } from './check.js';
@@ -171,7 +172,7 @@ function Site({ id, tab, sub }) {
   };
   R.media = media; R.S ??= {}; S.openAccess = R.S.openAccess; S.wantTab = R.S.wantTab; Object.defineProperty(S, 'openAccess', { get: () => R.S.openAccess, set: (v) => { R.S.openAccess = v; } }); Object.defineProperty(S, 'wantTab', { get: () => R.S.wantTab, set: (v) => { R.S.wantTab = v; } });
   const lib = { siteId: id, media, describe: (m) => S.describe(m), deco: doc.a11y.deco, setMedia, storage: store, setUsage: (usage) => setStore((s) => ({ ...s, usage })) };
-  const c = { doc, media, siteId: id, pickMedia: (o) => new Promise((res) => setPicker({ ...o, done: (v) => { setPicker(null); res(v); } })), setFocus: (m, url) => setFocus({ m, url }), editImage: (m) => new Promise((res) => setImgEd({ m, done: res })),
+  const c = { doc, media, siteId: id, newCalendar: () => { let at; update((d) => { at = calendarPage(d); }); return at; }, pickMedia: (o) => new Promise((res) => setPicker({ ...o, done: (v) => { setPicker(null); res(v); } })), setFocus: (m, url) => setFocus({ m, url }), editImage: (m) => new Promise((res) => setImgEd({ m, done: res })),
     addFont: async () => { const r = await new Promise((res) => setPicker({ accept: 'font', done: (v) => { setPicker(null); res(v); } })); if (!r) return null; const name = (R.media[r[0]]?.name || 'Font').replace(/\.\w+$/, '').replace(/[-_]+/g, ' '); update((d) => { if (!d.fonts.some((f) => f.media === r[0])) d.fonts.push({ name, media: r[0] }); }); return 'c:' + r[0]; },
     editAlt: (m) => media[m] && S.describe(m) };
   const plainPick = c.pickMedia;

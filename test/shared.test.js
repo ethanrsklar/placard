@@ -5,6 +5,7 @@ import { safeUrl, embedInfo, setPath, webId, webVideo } from '../shared/util.js'
 import { cleanDoc, makeCtx, renderPage } from '../shared/render.js';
 import { TEMPLATES } from '../shared/templates.js';
 import { SECTIONS, newSection } from '../shared/sections.js';
+import { auditDoc } from '../shared/audit.js';
 
 test('rich text keeps formatting and drops everything else', () => {
   assert.equal(cleanRich('<div>Hi <b>there</b></div>'), '<p>Hi <strong>there</strong></p>');
@@ -112,4 +113,37 @@ test('pages move within the menu, into dropdowns and out of the menu', async () 
   d = mk(); placePage(d, 'a', 'F', 'into'); assert.equal(show(d), 'h F >k >a x*');
   d = mk(); placePage(d, 'k', 'rest', 'end'); assert.equal(show(d), 'h a F x* k*'); assert.equal(d.pages.find((p) => p.id === 'k').folder, undefined);
   d = mk(); assert.equal(placePage(d, 'F', 'rest', 'end'), false); assert.equal(placePage(d, 'i', 'h', 'before'), false); assert.equal(d.pages.length, 6);
+});
+test('events that last whole days show no time and export as dates', async () => {
+  const { eventWhen, icsAll } = await import('../shared/collections.js'); const c = { doc: { tz: 'America/New_York', lang: 'en' } };
+  assert.equal(eventWhen(c, { start: '2027-01-18T00:00', end: '' }), 'Mon, January 18, 2027'); assert.equal(eventWhen(c, { start: '2026-12-24T00:00', end: '2027-01-01T00:00' }), 'Thu, December 24, 2026 to Fri, January 1, 2027');
+  assert.match(eventWhen(c, { start: '2027-01-20T17:30', end: '2027-01-20T19:00' }), /5:30.PM to 7:00.PM/); assert.match(eventWhen(c, { start: '2027-01-20T00:00', end: '2027-01-20T19:00' }), /12:00.AM/);
+  const f = decodeURIComponent(icsAll(c, [{ id: 'a', title: 'Holiday', data: { start: '2026-12-24T00:00', end: '2027-01-01T00:00' } }])); assert.ok(f.includes('DTSTART;VALUE=DATE:20261224') && f.includes('DTEND;VALUE=DATE:20270102'));
+});
+test('a link in text can point at a part of a page', async () => { const { cleanRich } = await import('../shared/sanitize.js'); assert.equal(cleanRich('<p><a href="page:abc#hours">Hours</a></p>'), '<p><a href="page:abc#hours">Hours</a></p>'); assert.ok(!cleanRich('<a href="page:a#b c">x</a>').includes('href')); });
+
+test('an empty calendar still shows its month in the editor, and says where to add events', () => {
+  const doc = cleanDoc({ title: 'S', pages: [{ title: 'Home', sections: [] }, { id: 'cal', title: 'Calendar', coll: 'events', sections: [{ type: 'calendar', heading: 'Calendar' }] }] }), page = doc.pages[1];
+  const h = renderPage(makeCtx({ doc, page, edit: true }), {}), days = (h.match(/<td class="(?: now)?"/g) || []).length;
+  assert.ok(days >= 28 && days <= 31, `a day for every day of the month, got ${days}`); assert.equal((h.match(/class="(?:out)? now"/g) || []).length, 1); assert.match(h, /choose Calendar, then Add event/);
+  const live = renderPage(makeCtx({ doc, page, isStatic: true }), {}); assert.ok(!/calm2/.test(live), 'the published page draws its own month'); assert.match(live, /No events yet\./);
+});
+
+test('the gate checks pasted video players, video links and tablet layouts', () => {
+  const g = (sections) => auditDoc(cleanDoc({ title: 'S', a11y: { email: 'a@example.org' }, pages: [{ title: 'Home', sections }] }), {}); const ids = (r) => r.errors.map((e) => e.rule || e.id);
+  const v = (o) => g([{ type: 'video', items: [o] }]);
+  assert.ok(JSON.stringify(v({ embed: '<iframe src="https://www.loom.com/embed/abc"></iframe>' }).errors).includes('embedname'));
+  const ok = v({ title: 'Tour', embed: '<iframe src="https://www.loom.com/embed/abc"></iframe>' }); assert.equal(ok.errors.length, 0, JSON.stringify(ok.errors)); assert.ok(/v-video/.test(JSON.stringify(ok)) && /v-embed/.test(JSON.stringify(ok)));
+  assert.ok(JSON.stringify(v({ title: 'Tour', embed: '<script src="https://x.example.com/a.js"></script>' }).errors).includes('embedcode'));
+  assert.ok(JSON.stringify(v({ out: 'https://www.instagram.com/reel/abc/' }).errors).includes('vidname'));
+  const free = (tablet) => g([{ type: 'free', tablet, blocks: [{ kind: 'text', body: '<p>One</p>', x: 0, y: 0, w: 8, h: 2, tx: 0, ty: 0, tw: 12, th: 3 }, { kind: 'text', body: '<p>Two</p>', x: 0, y: 4, w: 8, h: 2, tx: 0, ty: 1, tw: 12, th: 3 }] }]).errors;
+  assert.equal(free('auto').length, 0); assert.ok(free('custom').some((e) => e.tablet));
+});
+
+test('the stylesheets are whole: braces match and no merge markers are left', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs'), at = (p) => new URL(`../${p}`, import.meta.url);
+  for (const f of [...readdirSync(at('runtime')).map((x) => 'runtime/' + x), ...readdirSync(at('web')).map((x) => 'web/' + x)].filter((x) => x.endsWith('.css'))) {
+    const raw = readFileSync(at(f), 'utf8'); assert.ok(!/^(<{7}|={7}$|>{7})/m.test(raw), f); let d = 0;
+    for (const ch of raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/"[^"\n]*"|'[^'\n]*'/g, '')) { if (ch === '{') d++; if (ch === '}') d--; assert.ok(d >= 0, `${f} closes a rule that is not open`); } assert.equal(d, 0, f);
+  }
 });

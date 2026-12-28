@@ -25,7 +25,7 @@ export const COLLECTIONS = {
     T('sku', 'SKU'), { key: 'weight', type: 'num', label: 'Weight in kg', min: 0, max: 1000, when: shipped }, { key: 'file', type: 'media', label: 'File to deliver', accept: 'any', server: true, hint: 'Buyers get a private link after paying', when: (p) => p.kind === 'digital' },
     T('ask', 'Question for the buyer', { ph: 'Name to engrave', hint: 'Adds a box above the button' }), ...CATS, FEAT, { key: 'sold', type: 'toggle', label: 'Sold out' }, { key: 'waitlist', type: 'toggle', label: 'Offer a waitlist when sold out', def: true, server: true }, { key: 'reviews', type: 'toggle', label: 'Allow reviews', def: true, server: true }, { key: 'related', type: 'toggle', label: 'Show related products', def: true },
     T('pay', 'Payment link', { ph: 'https://', hint: 'From Stripe, PayPal or similar. The button opens it instead of adding to the cart.' })] },
-  events: { label: 'Events', item: 'event', hint: 'Dates, places and a calendar', sort: 'start', variant: 'lines', fields: [{ key: 'start', type: 'date', label: 'Starts' }, { key: 'end', type: 'date', label: 'Ends' }, T('venue', 'Place'), T('address', 'Address'), COVER, EXC(''), T('btn', 'Button text', { ph: 'Get tickets' }), { key: 'href', type: 'link', label: 'Button link' }, ...CATS, FEAT] },
+  events: { label: 'Calendar', item: 'event', hint: 'A month and a list view, with a page for each event', sort: 'start', variant: 'lines', fields: [{ key: 'start', type: 'date', label: 'Starts' }, { key: 'end', type: 'date', label: 'Ends' }, T('venue', 'Place'), T('address', 'Address'), COVER, EXC(''), T('btn', 'Button text', { ph: 'Get tickets' }), { key: 'href', type: 'link', label: 'Button link' }, ...CATS, FEAT] },
   portfolio: { label: 'Programs', item: 'program', hint: 'Programs, classes, clubs or teams, each with its own page', sort: 'hand', variant: 'grid', fields: [COVER, T('client', 'Detail', { ph: 'Grades 10 to 12, half day' }), EXC(''), ...CATS, FEAT] },
   course: { label: 'Course', item: 'lesson', hint: 'Lessons in chapters, with progress', sort: 'hand', variant: 'chapters', fields: [T('chapter', 'Chapter'), T('video', 'Video link', { ph: 'YouTube or Vimeo' }), { key: 'media', type: 'media', label: 'Or an uploaded video', accept: 'video' }, T('length', 'Length', { ph: '8 min' }), { key: 'cues', type: 'textarea', label: 'Captions for an uploaded video', max: 200000, hint: 'Paste an SRT or VTT caption file', when: (p) => !!p.media }, { key: 'script', type: 'textarea', label: 'Transcript', max: 100000 }, COVER, EXC('')] }
 };
@@ -92,10 +92,13 @@ export const soldOut = (c, p) => { const d = p.data; if (d.sold) return true; co
 
 /* ---------- cards ---------- */
 const when = (c, p, o) => fmtDate(itemTime(c.doc, p), c.doc.tz, c.doc.lang, o);
+// Midnight at both ends, or midnight and no end, means the whole day. The last day counts, the way people write it.
+const wholeDay = (d) => /^\d{4}-\d\d-\d\d(T00:00)?$/.test(d.start || '') && (!d.end || /^\d{4}-\d\d-\d\d(T00:00)?$/.test(d.end));
 export function eventWhen(c, d) {
   const tz = c.doc.tz, l = c.doc.lang, a = zoned(d.start, tz), b = zoned(d.end, tz); if (!Number.isFinite(a)) return '';
   const D = { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' }, H = { hour: 'numeric', minute: '2-digit' };
-  const day = fmtDate(a, tz, l, D); if (!Number.isFinite(b) || b <= a) return `${day}, ${fmtDate(a, tz, l, H)}`;
+  const day = fmtDate(a, tz, l, D); if (wholeDay(d)) return Number.isFinite(b) && b > a ? `${day} to ${fmtDate(b, tz, l, D)}` : day;
+  if (!Number.isFinite(b) || b <= a) return `${day}, ${fmtDate(a, tz, l, H)}`;
   return day === fmtDate(b, tz, l, D) ? `${day}, ${fmtDate(a, tz, l, H)} to ${fmtDate(b, tz, l, H)}` : `${day}, ${fmtDate(a, tz, l, H)} to ${fmtDate(b, tz, l, D)}, ${fmtDate(b, tz, l, H)}`;
 }
 const meta = (c, p, type, s) => {
@@ -112,7 +115,7 @@ export function listItems(c, s) {
   if (!coll?.coll) return { items: [], coll: null };
   let l = itemsOf(c.doc, id); const has = (f, v) => words(f).some((x) => x.toLowerCase() === v.trim().toLowerCase());
   if (s.cat) l = l.filter((p) => has(p.data.cats, s.cat)); if (s.tag) l = l.filter((p) => has(p.data.tags, s.tag)); if (s.featured) l = l.filter((p) => p.data.featured);
-  if (coll.coll === 'events' && s.when !== 'all') { const n = Date.now(), end = (p) => zoned(p.data.end || p.data.start, c.doc.tz); l = s.when === 'past' ? l.filter((p) => end(p) < n).reverse() : l.filter((p) => !(end(p) < n)); }
+  if (coll.coll === 'events' && s.when !== 'all') { const n = Date.now(), end = (p) => zoned(p.data.end || p.data.start, c.doc.tz) + (wholeDay(p.data) ? 864e5 : 0); l = s.when === 'past' ? l.filter((p) => end(p) < n).reverse() : l.filter((p) => !(end(p) < n)); }
   if (c.page?.kind === 'item') l = l.filter((p) => p.id !== c.page.id);
   if (s.order === 'az') l.sort((a, b) => a.title.localeCompare(b.title)); if (s.order === 'reverse') l.reverse(); if (s.order === 'mix') l.sort((a, b) => (slugify(a.id).split('').reverse().join('') < slugify(b.id).split('').reverse().join('') ? -1 : 1));
   return { items: l, coll };
@@ -143,7 +146,7 @@ export function renderList(c, s) {
 const utc = (t) => new Date(t).toISOString().replace(/[-:]|\.\d+/g, ''), icsText = (s) => String(s || '').replace(/([\\;,])/g, '\\$1').replace(/\n/g, '\\n');
 const vevent = (c, p) => {
   const d = p.data, a = zoned(d.start, c.doc.tz), b = zoned(d.end, c.doc.tz); if (!Number.isFinite(a)) return [];
-  return ['BEGIN:VEVENT', `UID:${p.id}@placard`, `DTSTAMP:${utc(a)}`, `DTSTART:${utc(a)}`, `DTEND:${utc(Number.isFinite(b) && b > a ? b : a + 36e5)}`, `SUMMARY:${icsText(p.title)}`, `LOCATION:${icsText([d.venue, d.address].filter(Boolean).join(', '))}`, `DESCRIPTION:${icsText(d.excerpt)}`, 'END:VEVENT'];
+  return ['BEGIN:VEVENT', `UID:${p.id}@placard`, `DTSTAMP:${utc(a)}`, ...(wholeDay(d) ? [`DTSTART;VALUE=DATE:${d.start.slice(0, 10).replace(/-/g, '')}`, `DTEND;VALUE=DATE:${new Date(Date.parse((d.end || d.start).slice(0, 10) + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10).replace(/-/g, '')}`] : [`DTSTART:${utc(a)}`, `DTEND:${utc(Number.isFinite(b) && b > a ? b : a + 36e5)}`]), `SUMMARY:${icsText(p.title)}`, `LOCATION:${icsText([d.venue, d.address].filter(Boolean).join(', '))}`, `DESCRIPTION:${icsText(d.excerpt)}`, 'END:VEVENT'];
 };
 // A calendar file holding every event in the list.
 export function icsAll(c, l, name = '') {

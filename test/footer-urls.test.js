@@ -63,3 +63,35 @@ test('zip downloads include a 404.html that works at any depth', () => {
   assert.match(buildStatic({ doc: site(), media: {} }).text['404.html'], /Page not found/);
   assert.match(buildStatic({ doc, media: {}, origin: 'https://ada.github.io/site' }).text['404.html'], /href="\/site\/work\/"/);
 });
+
+test('a pasted embed code fills its spot in the video grid', async () => {
+  const { embedCode } = await import('../shared/util.js');
+  assert.deepEqual(embedCode('<iframe src="https://player.example.com/v/9" width="640" height="360" onload="x()"></iframe>'), { src: 'https://player.example.com/v/9', ratio: '640/360', title: '' });
+  assert.equal(embedCode('<iframe src="javascript:alert(1)"></iframe>'), null);
+  const doc = cleanDoc({ title: 'V', pages: [{ title: 'Home', sections: [{ type: 'video', ratio: '16/9', items: [{ embed: '<iframe width="560" height="315" src="https://www.loom.com/embed/abc" onload="x()"></iframe>' }, { embed: '<iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ"></iframe>' }] }] }] });
+  const h = renderPage(makeCtx({ doc, page: doc.pages[0], isStatic: true }), {});
+  assert.match(h, /<div class="im vemb" style="aspect-ratio:16\/9"><iframe src="https:\/\/www\.loom\.com\/embed\/abc"/);
+  assert.ok(!/onload=/.test(h), 'attributes from the code are not copied');
+  assert.match(h, /youtube/, 'a YouTube embed plays like a pasted YouTube link');
+});
+
+test('a video cover can link out for videos that cannot be embedded', () => {
+  const doc = cleanDoc({ title: 'V', pages: [{ title: 'Home', sections: [{ type: 'video', ratio: '16/9', items: [{ title: 'Reel', out: 'https://www.instagram.com/reel/abc/' }] }] }] });
+  const h = renderPage(makeCtx({ doc, page: doc.pages[0], isStatic: true }), {});
+  assert.match(h, /<a class="yt vout" href="https:\/\/www\.instagram\.com\/reel\/abc\/" aria-label="Watch Reel on another site"/);
+  assert.ok(!/data-src/.test(h), 'it is a link, not a player');
+});
+
+test('buttons open in the same tab unless set to open a new one', () => {
+  const doc = cleanDoc({ title: 'B', header: { cta: 'Book', ctaHref: 'https://cal.com/x', ctaNew: true, cta2: 'Shop', cta2Href: 'https://shop.example.com' }, pages: [{ id: 'hh', title: 'Home', sections: [
+    { type: 'cta', buttons: [{ btn: 'Same', href: 'https://a.example.com' }, { btn: 'New', href: 'https://b.example.com', newTab: true }, { btn: 'Page', href: 'page:hh', newTab: true }] },
+    { type: 'free', blocks: [{ kind: 'button', btn: 'Grid', href: 'https://c.example.com', newTab: true, x: 0, y: 0, w: 4, h: 2 }, { kind: 'button', btn: 'Grid2', href: 'https://d.example.com', x: 0, y: 3, w: 4, h: 2 }] }] }] });
+  const h = renderPage(makeCtx({ doc, page: doc.pages[0], isStatic: true }), {});
+  assert.match(h, /href="https:\/\/a\.example\.com">Same/);
+  assert.match(h, /href="https:\/\/b\.example\.com" target="_blank" rel="noopener">New/);
+  assert.match(h, /target="_blank" rel="noopener">Page/);
+  assert.match(h, /href="https:\/\/c\.example\.com" target="_blank" rel="noopener">Grid<span class="sr"> \(opens in a new tab\)</);
+  assert.match(h, /href="https:\/\/d\.example\.com">Grid2/);
+  assert.match(h, /class="btn hcta" href="https:\/\/cal\.com\/x" target="_blank"/);
+  assert.match(h, /class="btn hcta two" href="https:\/\/shop\.example\.com">/);
+});

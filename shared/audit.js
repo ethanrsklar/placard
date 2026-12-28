@@ -12,7 +12,7 @@ import { makeCtx, renderPage } from './render.js';
 import { contrast } from './theme.js';
 import { plain } from './sanitize.js';
 import { DEMO } from './demo.js';
-import { WEB_ID, webId, embedInfo, isHex } from './util.js';
+import { WEB_ID, webId, embedInfo, embedCode, isHex } from './util.js';
 
 export const hash = (s) => { let a = 0x811c9dc5, b = 0x1000193; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b ^ c, 0x85ebca6b); } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
 
@@ -30,6 +30,8 @@ export const RULES = {
   nolabel: ['3.3.2', 'Give this form field a label', 'Without one, nobody using a screen reader knows what to type.'],
   choices: ['3.3.2', 'Add choices to this field', 'It has nothing to choose from.'],
   embedname: ['4.1.2', 'Name this embed', 'The name is read aloud before someone steps into the frame.'],
+  embedcode: ['4.1.2', 'Use a different embed code', 'This one is a script, or has no player address, so nothing would show. Ask the video site for its iframe code, or link to the video instead.'],
+  vidname: ['2.4.4', 'Give this video a title', 'The title is what a screen reader says for the link.'],
   title: ['2.4.2', 'Give this page its own name', 'The name is the first thing a screen reader says, and it labels the browser tab.'],
   tablecap: ['1.3.1', 'Say what this table shows', 'People hear this first and decide whether to go through the rows.'],
   lang: ['3.1.1', 'Set the language of the site', 'Screen readers use it to choose a voice.'],
@@ -83,7 +85,14 @@ export function auditDoc(doc, media = {}) {
     if (t && VAGUE.test(t)) add(errors, 'linktext', at, `${what} \u201c${t}\u201d`); else if (/^(https?:\/\/|www\.)\S+\/\S+$/i.test(t)) add(errors, 'linktext', at, `${what} shows a web address: ${t.slice(0, 60)}`);
   };
   const button = (b, at) => { if (!b.btn) return; if (!String(b.href || '').trim()) add(errors, 'deadlink', at, `Button \u201c${b.btn}\u201d`); else link(b.href, b.btn, at, 'Button'); };
-  const film = ({ url, media: id, loop, cues, script, title }, at) => {
+  const film = ({ url, media: id, loop, cues, script, title, embed: code, out }, at) => {
+    // A pasted code for another company's player, or a cover that links out to the video.
+    if (!row(id) && !webId(url || '')) {
+      const e = code && embedCode(code);
+      if (code && !e?.src) add(errors, 'embedcode', at, title || 'A video'); else if (e?.src && webId(e.src)) url = e.src;
+      else if (e?.src) { if (!(title || '').trim()) add(errors, 'embedname', at, 'Video player'); sign('v-video', 'vid:' + hash(e.src), at, title || e.src, { url: e.src }); return sign('v-embed', 'emb:' + hash(e.src), at, title || e.src, { url: e.src }); }
+      else if (out) { if (!(title || '').trim()) return add(errors, 'vidname', at, 'Video link'); return link(out, title, at, 'Video link'); }
+    }
     const w = id && WEB_ID.test(id) ? id : webId(url || ''); if (loop) return;
     if (w) return sign('v-video', 'vid:' + w.replace(/[^\w:.-]/g, ''), at, title || url || 'A video', { video: w });
     const m = id && row(id); if (!m || m.kind !== 'video') return;
@@ -122,7 +131,9 @@ export function auditDoc(doc, media = {}) {
       if (s.hidden) continue; const at = { ...here, section: s.id };
       if (s.type !== 'free') { section(s, at); continue; }
       picture(s.style.image, at);
-      s.blocks.forEach((b, i) => {
+      // On a tablet layout of its own, a block that has no place there yet keeps its desktop one.
+      const tab = s.tablet === 'custom', bl = tab ? s.blocks.map((b) => (b.tw > 0 ? b : { ...b, tx: b.x, ty: b.y, tw: b.w, th: b.h })) : s.blocks;
+      bl.forEach((b, i) => {
         const ab = { ...at, block: b.id };
         if (b.kind === 'section' && b.sec) section(b.sec, ab);
         if (b.kind === 'image') { picture(b.media, ab); if (b.href) link(b.href, row(b.media)?.alt || '', ab, 'Picture link'); }
@@ -131,10 +142,10 @@ export function auditDoc(doc, media = {}) {
         if (b.kind === 'video') film({ url: b.url, loop: b.loop, title: called, script: b.script }, ab); if (b.kind === 'embed') embed(b.url, called, ab);
         // Words over something drawn earlier in the same section, with no background of their own.
         if (!TEXTY.has(b.kind) || isHex(b.bg) || (b.kind === 'section' && ['hero', 'tiles'].includes(b.sec?.type))) return;
-        const cross = (x, y, w, h, off) => s.blocks.slice(0, i).find((o) => ['heading', 'text', 'quote', 'button', 'social'].includes(o.kind) && b.kind !== 'section' && o.on !== off && b[x] < o[x] + o[w] && o[x] < b[x] + b[w] && b[y] < o[y] + o[h] && o[y] < b[y] + b[h]);
-        if ((b.on !== 'mobile' && cross('x', 'y', 'w', 'h', 'mobile')) || (s.phone === 'custom' && b.on !== 'desktop' && cross('mx', 'my', 'mw', 'mh', 'desktop'))) add(errors, 'crowd', ab, words(b));
-        const hit = (x, y, w, h, off) => s.blocks.slice(0, i).find((o) => (SOLID.has(o.kind) || isHex(o.bg)) && !(o.kind === 'section' && !['hero', 'gallery', 'projects', 'video', 'imageText', 'tiles'].includes(o.sec?.type)) && !clear(o, b, doc) && o.on !== off && b[x] < o[x] + o[w] && o[x] < b[x] + b[w] && b[y] < o[y] + o[h] && o[y] < b[y] + b[h]);
-        if (b.on !== 'mobile' && hit('x', 'y', 'w', 'h', 'mobile')) add(errors, 'overlap', ab, words(b)); else if (s.phone === 'custom' && b.on !== 'desktop' && hit('mx', 'my', 'mw', 'mh', 'desktop')) add(errors, 'overlap', { ...ab, phone: true }, words(b));
+        const cross = (x, y, w, h, off) => bl.slice(0, i).find((o) => ['heading', 'text', 'quote', 'button', 'social'].includes(o.kind) && b.kind !== 'section' && o.on !== off && b[x] < o[x] + o[w] && o[x] < b[x] + b[w] && b[y] < o[y] + o[h] && o[y] < b[y] + b[h]);
+        if ((b.on !== 'mobile' && cross('x', 'y', 'w', 'h', 'mobile')) || (s.phone === 'custom' && b.on !== 'desktop' && cross('mx', 'my', 'mw', 'mh', 'desktop'))) add(errors, 'crowd', ab, words(b)); else if (tab && b.on !== 'mobile' && cross('tx', 'ty', 'tw', 'th', 'mobile')) add(errors, 'crowd', { ...ab, tablet: true }, words(b));
+        const hit = (x, y, w, h, off) => bl.slice(0, i).find((o) => (SOLID.has(o.kind) || isHex(o.bg)) && !(o.kind === 'section' && !['hero', 'gallery', 'projects', 'video', 'imageText', 'tiles'].includes(o.sec?.type)) && !clear(o, b, doc) && o.on !== off && b[x] < o[x] + o[w] && o[x] < b[x] + b[w] && b[y] < o[y] + o[h] && o[y] < b[y] + b[h]);
+        if (b.on !== 'mobile' && hit('x', 'y', 'w', 'h', 'mobile')) add(errors, 'overlap', ab, words(b)); else if (s.phone === 'custom' && b.on !== 'desktop' && hit('mx', 'my', 'mw', 'mh', 'desktop')) add(errors, 'overlap', { ...ab, phone: true }, words(b)); else if (tab && b.on !== 'mobile' && hit('tx', 'ty', 'tw', 'th', 'mobile')) add(errors, 'overlap', { ...ab, tablet: true }, words(b));
       });
     }
     if (p.kind === 'item') { const type = parentOf(doc, p).coll, d = p.data; fields(COLLECTIONS[type].fields, d, here, type); if (type === 'blog') sound({ media: d.audio, script: d.script, title: p.title }, here); if (type === 'course') film({ url: d.video, media: d.media, cues: d.cues, script: d.script, title: p.title }, here); if (type === 'events' && d.btn) button(d, here); }
@@ -168,7 +179,7 @@ const words = (b) => `\u201c${(({ heading: b.words, text: plain(b.body || ''), q
 
 // One-press fixes. Each changes the document and says what it did.
 export const FIX = {
-  crowd: { label: 'Move it below', run: (d, i) => { const s = d.pages.find((p) => p.id === i.page)?.sections.find((x) => x.id === i.section), b = blockOf(d, i); if (!b) return; const o = s.blocks.filter((x) => x !== b); b.y = Math.max(...o.filter((x) => b.x < x.x + x.w && x.x < b.x + b.w).map((x) => x.y + x.h)); if (s.phone === 'custom') b.my = Math.max(...o.filter((x) => b.mx < x.mx + x.mw && x.mx < b.mx + b.mw).map((x) => x.my + x.mh)); s.rows = Math.max(s.rows || 1, b.y + b.h); } },
+  crowd: { label: 'Move it below', run: (d, i) => { const s = d.pages.find((p) => p.id === i.page)?.sections.find((x) => x.id === i.section), b = blockOf(d, i); if (!b) return; const o = s.blocks.filter((x) => x !== b); b.y = Math.max(...o.filter((x) => b.x < x.x + x.w && x.x < b.x + b.w).map((x) => x.y + x.h)); if (s.phone === 'custom') b.my = Math.max(...o.filter((x) => b.mx < x.mx + x.mw && x.mx < b.mx + b.mw).map((x) => x.my + x.mh)); if (s.tablet === 'custom' && b.tw > 0) { b.ty = Math.max(...o.filter((x) => x.tw > 0 && b.tx < x.tx + x.tw && x.tx < b.tx + b.tw).map((x) => x.ty + x.th), 0); s.trows = Math.max(s.trows || 1, b.ty + b.th); } s.rows = Math.max(s.rows || 1, b.y + b.h); } },
   overlap: { label: 'Put a solid background behind it', run: (d, i) => { const b = blockOf(d, i); if (b) { b.bg = d.theme.bg; b.pad = Math.max(b.pad || 0, 16); } } }
 };
 export const blockOf = (d, i) => d.pages.find((p) => p.id === i.page)?.sections.find((s) => s.id === i.section)?.blocks?.find((b) => b.id === i.block);

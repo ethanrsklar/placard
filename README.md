@@ -40,7 +40,7 @@ The federal rule for public schools (28 CFR Part 35, Subpart H) uses WCAG 2.1 Le
 - **Alert bar** for closings, delays and early dismissals, with one-press starters, urgency levels and an end time
 - **Staff directory** pasted from a spreadsheet, with search and a department filter
 - **Document library** in folders, showing each file's type and size
-- **Calendar** in month and list views, with search and a calendar file
+- **Calendar page** in month and list views, with search, a page for each event and a calendar file. Put a calendar on any other page and it shows the same events
 - **Program finder** with search, categories and a page for each program, class, club or team
 - **News and a live feed**, with categories, scheduling and RSS
 - **Quick links** with pictograms, **bell schedules and other tables**, **lunch menus**, **forms** and **maps**
@@ -50,7 +50,7 @@ The federal rule for public schools (28 CFR Part 35, Subpart H) uses WCAG 2.1 Le
 
 ![The templates](docs/images/templates.png)
 
-It also has a block grid on every section, a separate phone layout, dropdown menus, page passwords, version history, redirects, a school store, 40 self-hosted typefaces and export to a zip.
+It also has a block grid on every section, separate tablet and phone layouts, embed codes and link-out covers in the video grid, dropdown menus, page passwords, version history, redirects, a school store, 40 self-hosted typefaces and export to a zip.
 
 **Not here:** a phone app, push notifications, text alerts, single sign-on, and links to a student information system. Translations come from Google and are not part of the check.
 

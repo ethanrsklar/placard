@@ -1,7 +1,7 @@
 // Section types. Each one declares its editable fields (the editor builds its form from
 // these) and a render function that returns HTML. Rendering runs in Node for published
 // sites and in the browser for the live preview, so nothing here may touch the DOM.
-import { esc, uid, clamp, safeUrl, embedInfo, isHex, webId, webVideo, WEB_ID } from './util.js';
+import { esc, uid, clamp, safeUrl, embedInfo, embedCode, isHex, webId, webVideo, WEB_ID } from './util.js';
 import { cleanRich } from './sanitize.js';
 import { cleanField } from './theme.js';
 import { more } from './blocks.js';
@@ -11,13 +11,15 @@ const opt = (...a) => a.map((x) => (Array.isArray(x) ? x : [x.toLowerCase().repl
 const RATIOS = opt(['auto', 'Original'], ['1/1', 'Square'], ['4/5', '4:5'], ['3/4', '3:4'], ['2/3', '2:3'], ['3/2', '3:2'], ['4/3', '4:3'], ['16/9', '16:9'], ['21/9', '21:9']);
 const ratio = (r) => (r && r !== 'auto' ? ` style="aspect-ratio:${r}"` : '');
 const HEAD = { key: 'heading', type: 'text', label: 'Heading' };
-const BTN = [{ key: 'btn', type: 'text', label: 'Button text' }, { key: 'href', type: 'link', label: 'Button link' }];
+const BTN = [{ key: 'btn', type: 'text', label: 'Button text' }, { key: 'href', type: 'link', label: 'Button link' }, { key: 'newTab', type: 'toggle', label: 'Open in a new tab', def: false }];
 
 /* ---------- shared pieces ---------- */
 const heading = (c, s, tag = 'h2', cls = 'h2') => c.bare && !s.heading ? '' : c.text(s, 'heading', tag, cls, 'Heading');
+// A link that opens a new tab says so, in words a screen reader reads and a mark people can see (WCAG technique G201).
+export const NEWTAB = '<span class="sr"> (opens in a new tab)</span><i class="nt" aria-hidden="true"></i>';
 const button = (c, s, p = '') => {
   const t = p ? s : s;
-  return t.btn || (c.edit && t.href) ? `<a class="btn" ${c.href(t.href)}>${esc(t.btn || 'Button')}</a>` : '';
+  return t.btn || (c.edit && t.href) ? `<a class="btn" ${c.href(t.href, !!t.newTab)}>${esc(t.btn || 'Button')}${t.newTab ? NEWTAB : ''}</a>` : '';
 };
 const buttons = (c, list) => {
   const h = (list || []).map((b) => button(c, b)).join('');
@@ -114,15 +116,28 @@ export function videoItem(c, it, r) {
   const cap = (it.title ? `<strong>${esc(it.title)}</strong>` : '') + (it.caption ? `<span>${esc(it.caption)}</span>` : '');
   const fc = cap ? `<figcaption>${cap}</figcaption>` : '';
   const st = ` style="aspect-ratio:${r === 'auto' ? '16/9' : r}"`;
-  const w = m?.web ? m : webVideo(webId(it.url));
+  // A pasted embed code: a YouTube or Vimeo player inside it is treated like a pasted link. Any other player is rebuilt as a
+  // clean iframe at the grid's shape (or the embed's own shape when the grid keeps originals).
+  const e = !m && !webId(it.url) ? embedCode(it.embed) : null;
+  const w = m?.web ? m : webVideo(webId(it.url)) || (e?.src ? webVideo(webId(e.src)) : null);
   if (m && m.kind === 'video' && !m.web) {
     const p = poster ? ` poster="${esc(poster.src(1600))}"` : '';
     const attrs = it.loop ? 'data-loop muted loop playsinline aria-hidden="true" tabindex="-1"' : `controls playsinline preload="${poster ? 'none' : 'metadata'}" aria-label="${esc(it.title || 'Video')}"`;
     return `<figure class="vi"><div class="im"><video src="${m.src()}" ${attrs}${p}${st}>${it.loop ? '' : track(c, it.cues)}</video></div>${fc}${script(it.script, it.title)}</figure>`;
   }
   if (w) return `<figure class="vi"><div class="im">${it.loop ? clip(c, { ...w, still: poster }, r === 'auto' ? '16/9' : r) : playBtn(c, w, it.title, r === 'auto' ? '16/9' : r, poster)}</div>${fc}${script(it.script, it.title)}</figure>`;
+  if (e) {
+    const er = r === 'auto' ? e.ratio || '16/9' : r;
+    if (e.src) return `<figure class="vi"><div class="im vemb" style="aspect-ratio:${er}"><iframe src="${esc(e.src)}" title="${esc(it.title || e.title || 'Video')}" allow="autoplay; fullscreen; picture-in-picture; encrypted-media; clipboard-write" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>${fc}${script(it.script, it.title)}</figure>`;
+    if (c.edit) return `<figure class="vi"><div class="ph" style="aspect-ratio:${er}"><span>Placard can only show iframe codes, because it cannot check a script. Ask the video site for its iframe code, or link to the video.</span></div>${fc}</figure>`;
+  }
+  // A video that can't be embedded: the cover looks and acts like a player, but opens the link.
+  if (it.out && c.resolve(it.out)) {
+    const or = r === 'auto' ? (poster?.w && poster?.h ? `${poster.w}/${poster.h}` : '16/9') : r, ext = /^https?:/i.test(c.resolve(it.out));
+    return `<figure class="vi"><div class="im"><a class="yt vout" ${c.href(it.out)} aria-label="${esc(`Watch ${it.title || 'video'}${ext ? ' on another site' : ''}`)}" style="aspect-ratio:${or}">${poster ? c.img(poster, { sizes: '100vw', r: '' }) : ''}${PLAY}${ext ? '<i class="vx" aria-hidden="true"></i>' : ''}</a></div>${fc}${script(it.script, it.title)}</figure>`;
+  }
   if (poster) return `<figure class="vi"><div class="im">${c.img(poster, { sizes: '100vw', r: r === 'auto' ? '16/9' : r })}</div>${fc}</figure>`;
-  return c.edit ? `<figure class="vi"><div class="ph"${st}><span>Paste a YouTube or Vimeo link, or upload a video</span></div>${fc}</figure>` : '';
+  return c.edit ? `<figure class="vi"><div class="ph"${st}><span>Paste a YouTube or Vimeo link or an embed code, upload a video, or link to one</span></div>${fc}</figure>` : '';
 }
 
 /* ---------- definitions ---------- */
@@ -245,7 +260,7 @@ export const SECTIONS = {
     variants: opt(['grid', 'Grid'], ['feature', 'First one large']),
     style: { width: 'wide' },
     fields: [HEAD, { key: 'items', type: 'items', label: 'Videos', max: 60, title: 'title', fields: [
-      { key: 'url', type: 'text', label: 'YouTube or Vimeo link' }, { key: 'media', type: 'media', label: 'Or an uploaded video', accept: 'video' }, { key: 'poster', type: 'media', label: 'Cover image', accept: 'image' },
+      { key: 'url', type: 'text', label: 'YouTube or Vimeo link' }, { key: 'embed', type: 'textarea', label: 'Or paste an embed code', hint: 'The iframe code from any video site (Loom, Wistia, Dailymotion, Streamable and more). It is resized to fit the grid.', max: 6000 }, { key: 'media', type: 'media', label: 'Or an uploaded video', accept: 'video' }, { key: 'out', type: 'link', label: 'Or link to the video', hint: 'For videos that cannot be embedded. The cover image shows with a play button and opens this link instead.' }, { key: 'poster', type: 'media', label: 'Cover image', accept: 'image' },
       { key: 'title', type: 'text', label: 'Title' }, { key: 'caption', type: 'text', label: 'Caption' }, { key: 'loop', type: 'toggle', label: 'Play silently on a loop', hint: 'For moving pictures with no sound. Visitors get a Pause button.' }, ...SAID, SCRIPT] },
       { key: 'columns', type: 'range', label: 'Columns', min: 1, max: 4, step: 1, def: 1 }, { key: 'gap', type: 'range', label: 'Gap', min: 0, max: 80, step: 2, unit: 'px', def: 28 }, { key: 'ratio', type: 'select', label: 'Shape', options: RATIOS.slice(1), def: '16/9' }],
     preset: { items: [{}] },

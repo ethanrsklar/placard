@@ -1,6 +1,6 @@
 {
   "name": "placard",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "School website builder with a publish gate: no site goes live with a known accessibility barrier.",
   "license": "AGPL-3.0-only",
   "type": "module",

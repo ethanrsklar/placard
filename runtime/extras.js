@@ -76,8 +76,8 @@
 
   /* calendar: the list is on the page already. This adds a month, as a real table, and buttons to switch. */
   $$('[data-cal]').forEach(function (box) {
-    var ev = $$('[data-day]', box).map(function (a) { return { a: a, s: a.dataset.day, e: a.dataset.end, t: a.textContent.toLowerCase() }; }), list = $('ul', box); if (!ev.length) return; var mon = box.dataset.cal === '1' ? 1 : 0, lang = box.dataset.lang;
-    var iso = function (t) { return t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2); }, now = iso(new Date()); var next = ev.filter(function (x) { return x.e >= now; })[0] || ev[ev.length - 1]; var at = new Date(+next.s.slice(0, 4), +next.s.slice(5, 7) - 1, 1), words = [];
+    var ev = $$('[data-day]', box).map(function (a) { return { a: a, s: a.dataset.day, e: a.dataset.end, t: a.textContent.toLowerCase() }; }), list = $('ul', box); var mon = box.dataset.cal === '1' ? 1 : 0, lang = box.dataset.lang;
+    var iso = function (t) { return t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2); }, now = iso(new Date()); var next = ev.filter(function (x) { return x.e >= now; })[0] || ev[ev.length - 1] || { s: now }; var at = new Date(+next.s.slice(0, 4), +next.s.slice(5, 7) - 1, 1), words = [];
     var hits = function (x) { return words.every(function (w) { return x.t.indexOf(w) >= 0; }); };
     var h = E('strong', { class: 'h3', 'aria-live': 'polite' }), grid = E('table', { class: 'calm2' }), mv = function (n) { return function () { at = new Date(at.getFullYear(), at.getMonth() + n, 1); draw(); }; };
     var head = E('div', { class: 'calh' }, [E('button', { type: 'button', class: 'alt2', text: 'Previous month', onclick: mv(-1) }), h, E('button', { type: 'button', class: 'alt2', text: 'Next month', onclick: mv(1) })]), say = E('p', { class: 'flt-n', role: 'status' });
@@ -89,6 +89,8 @@
         row.append(E('td', { class: (out ? 'out' : '') + (s === now ? ' now' : '') }, [E('b', {}, [E('span', { class: 'sr', text: t.toLocaleDateString(lang, { month: 'long' }) + ' ' }), String(t.getDate()), s === now ? E('span', { class: 'sr', text: ', today' }) : null])].concat(ev.filter(function (x) { return x.s <= s && (x.e || x.s) >= s && hits(x); }).map(function (x) { return E('a', { href: x.a.href, text: $('.ct', x.a).textContent }); })))); } if (any) body.append(row); }
       grid.replaceChildren(E('caption', {}, [E('span', { class: 'sr', text: (box.dataset.name || 'Events') + ', ' + name })]), E('thead', {}, [top]), body);
     }
+    // With no events yet, the month still shows, so the page looks like the calendar it is.
+    if (!ev.length) { if (box.dataset.view !== 'list' && innerWidth > 700) { draw(); box.prepend(head, grid); } return; }
     var bm = E('button', { type: 'button', text: 'Month' }), bl = E('button', { type: 'button', text: 'List' }), view = function (m) { bm.setAttribute('aria-pressed', m); bl.setAttribute('aria-pressed', !m); head.hidden = grid.hidden = !m; list.hidden = m; };
     bm.onclick = function () { view(true); }; bl.onclick = function () { view(false); }; var bar = E('div', { class: 'calt' });
     if (box.hasAttribute('data-seek')) { var id = 'cs' + Math.random().toString(36).slice(2), q = E('input', { type: 'search', id: id, autocomplete: 'off' }), tm; q.addEventListener('input', function () { clearTimeout(tm); tm = setTimeout(function () { words = q.value.toLowerCase().split(/\s+/).filter(Boolean); var n = 0; ev.forEach(function (x) { var on = hits(x); x.a.parentNode.hidden = !on; if (on) n++; }); if (words.length) view(false); say.textContent = words.length ? (n ? n + (n === 1 ? ' event matches' : ' events match') : 'No events match.') : ''; draw(); }, 200); }); bar.append(E('div', { class: 'fd' }, [E('label', { for: id, text: 'Search events' }), q])); }
