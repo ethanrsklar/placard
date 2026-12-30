@@ -142,6 +142,33 @@
       g.style.setProperty('--off', g.classList.contains('vp-end') ? spare : Math.floor(spare / 2));
     });
   }
+  /* fit: this block is the same in site.js and preview.js, and a test keeps it so. */
+  // Puts the links behind the menu button when the header no longer fits on one line, and says where the open menu starts.
+  function fitHeader() {
+    var h = document.querySelector('header.hd'), root = document.documentElement; if (!h) return;
+    if (document.body.classList.contains('menu-open')) return menuTop();
+    var wide = function (n) { return n ? n.getBoundingClientRect().width : 0; };
+    var set = function (nar, snug, loose) { root.classList.toggle('nar', nar); h.classList.toggle('snug', !!snug); h.classList.toggle('loose', !!loose); h.classList.remove('lean', 'leaner'); if (nar) ['lean', 'leaner'].forEach(function (k) { if (tight()) h.classList.add(k); }); };
+    // On a small phone the name keeps its room: first the extra button goes (it is in the menu too), then the word Menu.
+    var tight = function () { var b = h.querySelector('.brand'); return b && (b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().width < Math.min(110, wide(b.firstElementChild) || 110)); };
+    if (innerWidth <= 860) return set(true, false); if (/hd-(side|overlay)/.test(h.className)) return set(false, false);
+    var kid = function (q) { return h.querySelector(':scope>' + q); };
+    var room = function (loose) {
+      var cs = getComputedStyle(h), all = h.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), gap = parseFloat(cs.columnGap) || 0;
+      h.classList.add('fitm'); var b = wide(kid('.brand')), n = wide(kid('nav')), t = wide(kid('.tools')); h.classList.remove('fitm');
+      if (h.classList.contains('hd-center')) return Math.max(n, b + 2 * (t + gap)) <= all;
+      if (h.classList.contains('hd-split') && !loose) return b + 2 * (Math.max(n, t) + gap) <= all;
+      if (h.classList.contains('np-center') && !loose) return n + 2 * (Math.max(b, t) + gap) <= all;
+      return b + n + gap + (t ? t + gap : 0) <= all;
+    };
+    // In order: as designed, closer together, no longer centered on the page, then folded into the menu button.
+    set(false); if (room()) return; set(false, true); if (room()) return; if (/hd-split|np-center/.test(h.className)) { set(false, true, true); if (room(true)) return; } set(true);
+  }
+  function menuTop() {
+    var h = document.querySelector('header.hd'), bar = document.querySelector('.abar'); if (!h) return;
+    h.style.setProperty('--mt', Math.max(0, bar && bar.offsetHeight ? bar.getBoundingClientRect().bottom : 0) + 'px'); h.style.setProperty('--hb', Math.max(0, h.getBoundingClientRect().bottom) + 'px');
+  }
+  /* /fit */
   function room() { var f = $('.hd.flo'); if (f) d.documentElement.style.setProperty('--hh', f.offsetHeight + 'px'); }
   function choose(ids, sid, o) { blk = ids; sel = sid; outline(); frame(); post(Object.assign({ type: 'select', id: sid, block: ids.length === 1 ? ids[0] : '', blocks: ids }, o)); }
   // The grid is drawn as separate cells, like a contact sheet, whenever its section is chosen, while a block moves, and on
@@ -160,7 +187,7 @@
   }
   function grab(e, b, h) { var G = geo(b.closest('.fg')); drag = { G: G, h: h, b: b, px: e.pageX, py: e.pageY, list: (h ? [b] : els()).map(function (n) { return { b: n, c: cell(n, G) }; }), c: cell(b, G), min: h ? least(b, G) : 1 }; }
   d.addEventListener('pointerdown', function (e) {
-    hush = false; if (opts.thumb || opts.browse || e.button || o.contains(e.target) || fmt.contains(e.target)) return;
+    hush = false; if (opts.thumb || opts.browse || e.button || o.contains(e.target) || fmt.contains(e.target) || gt.contains(e.target)) return;
     if (rw.contains(e.target)) {
       e.preventDefault(); var g = $('.fg', bySid(sel));
       // On phones the height is kept apart from the desktop one, in steps of one phone row.
@@ -170,7 +197,7 @@
     var h = e.target.closest('.ps-fx i'); if (h) { e.preventDefault(); return grab(e, els()[0], h.dataset.h); } if (e.target.closest('.ps-mv')) { e.preventDefault(); var mb = els(); if (mb.length) { if (editing) editing.blur(); return grab(e, mb[0], ''); } } if (fx.contains(e.target)) return;
     var b = e.target.closest('[data-b]'), sc = b ? e.target.closest('[data-s]') : under(e.target, e.clientY);
     if (b && e.shiftKey && !b.contains(editing)) { e.preventDefault(); var id = b.dataset.b, same = blk.length && idOf(b) === idOf(els()[0] || b), l = same ? blk.slice() : []; if (l.indexOf(id) < 0) l.push(id); else l = l.filter(function (x) { return x !== id; }); hush = true; return choose(l, idOf(b)); }
-    if (b) { was = blk.slice(); if (b.contains(editing)) return; var t = e.target.closest('.ps-tx'), mine = blk.length === 1 && blk[0] === b.dataset.b; if (blk.indexOf(b.dataset.b) < 0) blk = mates(b); frame(); grab(e, b, ''); if (t && mine && !e.target.closest('a[data-page],button,input,select,textarea')) drag.text = t; return; }
+    if (b) { was = blk.slice(); var t = e.target.closest('.ps-tx'); if (b.contains(editing)) { if (t && t !== editing && at2(t)) jump = t; return; } var mine = (blk.length === 1 && blk[0] === b.dataset.b) || !!at2(t); if (e.target.closest('[data-g]')) return; if (blk.indexOf(b.dataset.b) < 0) blk = mates(b); frame(); grab(e, b, ''); if (t && mine && !e.target.closest('a[data-page],button,input,select,textarea')) drag.text = t; return; }
     if (sc && $('.fg', sc) && !e.target.closest('[contenteditable]')) drag = { mq: sc, px: e.pageX, py: e.pageY };
   });
   addEventListener('pointermove', function (e) {
@@ -212,6 +239,32 @@
   function arm(el) {
     el.querySelectorAll('[data-e],[data-r]').forEach(function (n) { if (n.closest('[data-b]')) n.classList.add('ps-tx'); else { n.contentEditable = 'true'; n.spellcheck = true; } });
   }
+  /* ---------- tables, staff lists and menus: typed in place, one cell at a time ---------- */
+  var CELL = /^(\w+)@(\d+)\.(\d+)$/, at2 = function (n) { var m = n && n.dataset && CELL.exec(n.dataset.e || ''); return m && { key: m[1], r: +m[2], c: +m[3] }; };
+  var gt = d.createElement('div'), gkind = ''; gt.className = 'ps-fmt ps-gt'; gt.setAttribute('role', 'toolbar'); gt.setAttribute('aria-label', 'Table'); d.body.appendChild(gt);
+  var ICO = { above: 'M4 14h16v6H4zM12 10V3M8 7l4-4 4 4', below: 'M4 4h16v6H4zM12 14v7M8 17l4 4 4-4', up: 'M12 20V5M6 11l6-6 6 6', down: 'M12 4v15M6 13l6 6 6-6', left: 'M14 4h6v16h-6zM10 12H3M7 8l-4 4 4 4', right: 'M4 4h6v16H4zM14 12h7M17 8l4 4-4 4', colup: 'M20 12H5M11 6l-6 6 6 6', coldown: 'M4 12h15M13 6l6 6-6 6', del: 'M5 7h14M9 7V5h6v2M7 7l1 13h8l1-13' };
+  function gridTools() {
+    var a = editing && at2(editing), g = a && editing.closest('[data-grid]'); if (!g) { gt.style.display = 'none'; return; } var k = g.dataset.grid, what = { table: 'row', people: 'person', menu: 'item' }[k], head = k === 'table' && a.r === 0;
+    if (gkind !== k + head) { gkind = k + head; var B = function (op, t) { return '<button type="button" data-g="' + op + '" title="' + t + '" aria-label="' + t + '"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + ICO[op.replace('coldel', 'del')] + '"/></svg></button>'; }, cap = what.charAt(0).toUpperCase() + what.slice(1);
+      gt.innerHTML = '<div style="display:flex">' + (head ? '' : '<b>' + cap + '</b>' + B('above', 'Add a ' + what + ' above') + B('below', 'Add a ' + what + ' below') + B('up', 'Move up') + B('down', 'Move down') + B('del', 'Delete this ' + what)) + (k === 'table' ? (head ? '' : '<i></i>') + '<b>Column</b>' + B('left', 'Add a column to the left') + B('right', 'Add a column to the right') + B('colup', 'Move column left') + B('coldown', 'Move column right') + B('coldel', 'Delete this column') : '') + '</div>'; }
+    gt.style.display = 'block'; var r = editing.getBoundingClientRect(), top = r.top - gt.offsetHeight - 8; gt.style.left = Math.max(6, Math.min(innerWidth - gt.offsetWidth - 6, r.left)) + scrollX + 'px'; gt.style.top = (top < 4 ? r.bottom + 8 : top) + scrollY + 'px';
+  }
+  // Changes that add, move or remove cells go to the editor, which sends the new table back with the cell to go on in.
+  function gridDo(n, op, x) { var s = n.closest('[data-n],[data-s]'), a = at2(n) || {}, g = n.closest('[data-grid]'), key = a.key || at2(g.querySelector('[data-e*="@"]')).key; if (editing) editing.blur(); post(Object.assign({ type: 'grid', id: s.dataset.n || s.dataset.s, key: key, kind: g.dataset.grid, op: op, r: a.r || 0, c: a.c || 0 }, x)); }
+  function goCell(n) { if (editing && editing !== n) editing.blur(); if (n.isContentEditable) n.focus(); else type(n); var r = d.createRange(); r.selectNodeContents(n); var s = getSelection(); s.removeAllRanges(); s.addRange(r); gridTools(); }
+  // From one cell straight to another.
+  var jump = null; d.addEventListener('mousedown', function (e) { var t = jump; jump = null; if (t && t.contains(e.target)) { e.preventDefault(); if (editing) editing.blur(); type(t, e.clientX, e.clientY); gridTools(); } }, true);
+  gt.addEventListener('mousedown', function (e) { e.preventDefault(); });
+  d.addEventListener('click', function (e) { var b = e.target.closest('[data-g]'); if (!b || opts.thumb || opts.browse) return; e.preventDefault(); e.stopPropagation(); if (gt.contains(b)) { if (editing) gridDo(editing, b.dataset.g); } else gridDo(b, b.dataset.g); }, true);
+  // Tab goes to the next cell and Enter to the one below. At the end, either adds a row. Escape leaves the table.
+  d.addEventListener('keydown', function (e) {
+    var a = editing && at2(editing); if (!a || e.isComposing || (e.key !== 'Tab' && e.key !== 'Enter')) return; e.preventDefault(); e.stopPropagation();
+    var g = editing.closest('[data-grid]'), l = Array.prototype.slice.call($$('[data-e*="@"]', g)), i = l.indexOf(editing), n;
+    if (e.key === 'Tab') n = l[i + (e.shiftKey ? -1 : 1)]; else { n = l.filter(function (x) { var b = at2(x); return b.c === a.c && (e.shiftKey ? b.r < a.r : b.r > a.r); }); n = e.shiftKey ? n[n.length - 1] : n[0]; }
+    if (n) goCell(n); else if (!e.shiftKey) gridDo(editing, 'below');
+  }, true);
+  d.addEventListener('paste', function (e) { var t = editing && at2(editing) && e.clipboardData.getData('text/plain'); if (!t || !/[\t\n]/.test(t.trim())) return; e.preventDefault(); e.stopImmediatePropagation(); gridDo(editing, 'fill', { text: t.slice(0, 200000) }); }, true);
+
   function type(n, x, y) {
     if (!n || n.isContentEditable) return; n.contentEditable = 'true'; n.spellcheck = true; n.focus();
     var r = null; if (x != null) { if (d.caretRangeFromPoint) r = d.caretRangeFromPoint(x, y); else if (d.caretPositionFromPoint) { var p = d.caretPositionFromPoint(x, y); if (p) { r = d.createRange(); r.setStart(p.offsetNode, p.offset); } } }
@@ -224,6 +277,8 @@
     if (m.blobs) { m.css = local(m.css); m.header = local(m.header); m.footer = local(m.footer); m.sections.forEach(function (s) { s.html = local(s.html); }); }
     opts = m; idsSoon(); d.body.className = m.bodyClass + (m.thumb ? ' thumb' : '') + (m.browse ? ' browse' : '') + (m.covered ? ' covered' : ''); if (m.browse && editing) editing.blur(); css.textContent = m.css;
     if (cur.header !== m.header) { hdr.innerHTML = m.header; cur.header = m.header; }
+    // The phone menu stands open while its settings are being chosen.
+    if (m.menu || cur.menu) { var mbt = $('.mb', hdr); d.body.classList.toggle('menu-open', !!m.menu && !!mbt); if (mbt) mbt.firstChild.textContent = m.menu ? 'Close' : 'Menu'; if (m.menu) { scrollTo(0, 0); requestAnimationFrame(menuTop); } cur.menu = m.menu; }
     if (cur.footer !== m.footer) { ftr.innerHTML = m.footer; cur.footer = m.footer; }
     var old = {}; Array.prototype.forEach.call(main.children, function (n) { if (n.dataset.s) old[n.dataset.s] = n; });
     var page = cur.page !== m.page; var prev = cur.html || {}; cur.html = {}; cur.page = m.page;
@@ -240,10 +295,11 @@
     if (!keep.length && !m.thumb) { var e = d.createElement('div'); e.className = 'ps-empty'; e.innerHTML = '<div>This page is empty.<br><button data-a="add">Add a section</button></div>'; keep = [e]; }
     keep.forEach(function (n, i) { if (main.children[i] !== n) main.insertBefore(n, main.children[i] || null); });
     while (main.children.length > keep.length) main.lastChild.remove();
+    if (m.cell) { var hostS = $('[data-n="' + m.cell.id + '"]') || bySid(m.cell.id), to = hostS && $('[data-e="' + m.cell.key + '@' + m.cell.r + '.' + m.cell.c + '"]', hostS); if (to) requestAnimationFrame(function () { goCell(to); }); }
     sel = m.selected || null;
     if (page) scrollTo(0, 0);
     if (m.scroll) { var t = bySid(m.scroll) || el(m.scroll); if (t) t.scrollIntoView({ block: 'nearest' }); }
-    if (!drag) blk = m.blocks || []; fit(); offset(); room(); outline(); frame(); requestAnimationFrame(function () { offset(); room(); outline(); frame(); }); fitAll();
+    if (!drag) blk = m.blocks || []; fit(); fitHeader(); offset(); room(); outline(); frame(); requestAnimationFrame(function () { fitHeader(); offset(); room(); outline(); frame(); }); fitAll();
   }
   // Plays a block's animation once on the canvas, the way it plays on the published site.
   addEventListener('message', function (e) {
@@ -269,12 +325,12 @@
   function idsSoon() { clearTimeout(tagT); tagT = setTimeout(ids, 60); }
   new MutationObserver(function (l) { if (l.some(function (m) { return !tags.contains(m.target) && m.target !== tags; })) idsSoon(); }).observe(d.body, { childList: true, subtree: true });
   tags.addEventListener('click', function (e) { var t = e.target.closest('.ps-id'); if (t) { e.stopPropagation(); e.preventDefault(); post({ type: 'copy', text: t.dataset.copy }); } }, true);
-  addEventListener('resize', function () { offset(); outline(); frame(); fitAll(); idsSoon(); }); d.addEventListener('load', function () { outline(); frame(); fitAll(); }, true);
+  addEventListener('resize', function () { fitHeader(); offset(); outline(); frame(); fitAll(); idsSoon(); }); d.addEventListener('load', function () { outline(); frame(); fitAll(); }, true);
 
   function point(e) { if (opts.thumb || o.contains(e.target)) return; var s = under(e.target, e.clientY), h = s && s.dataset.s; if (h === hov && e.type === 'mousemove') return; hov = h; outline(); if (!drag) cells(); }
   d.addEventListener('mouseover', point); d.addEventListener('mousemove', point);
   d.documentElement.addEventListener('mouseleave', function () { hov = null; outline(); if (!drag) cells(); });
-  function menus(e) { var b = e.target.closest('.mb'); if (b) { var on = !d.body.classList.contains('menu-open'); clearTimeout(menus.t); d.body.classList.toggle('menu-closing', !on); if (!on) menus.t = setTimeout(function () { d.body.classList.remove('menu-closing'); }, 600); d.body.classList.toggle('menu-open', on); b.firstChild.textContent = on ? 'Close' : 'Menu'; } else if ((b = e.target.closest('.dback'))) { b.closest('.fold').firstElementChild.setAttribute('aria-expanded', 'false'); } else { b = e.target.closest('button'); var r = b.getBoundingClientRect(); b.parentNode.style.setProperty('--fy', Math.round(r.top + r.height / 2) + 'px'); b.setAttribute('aria-expanded', b.getAttribute('aria-expanded') !== 'true'); } }
+  function menus(e) { var b = e.target.closest('.mb'); if (b) { var on = !d.body.classList.contains('menu-open'); clearTimeout(menus.t); d.body.classList.toggle('menu-closing', !on); if (!on) menus.t = setTimeout(function () { d.body.classList.remove('menu-closing'); }, 600); d.body.classList.toggle('menu-open', on); if (on) menuTop(); b.firstChild.textContent = on ? 'Close' : 'Menu'; } else if ((b = e.target.closest('.dback'))) { b.closest('.fold').firstElementChild.setAttribute('aria-expanded', 'false'); } else { b = e.target.closest('button'); var r = b.getBoundingClientRect(); b.parentNode.style.setProperty('--fy', Math.round(r.top + r.height / 2) + 'px'); b.setAttribute('aria-expanded', b.getAttribute('aria-expanded') !== 'true'); } }
   d.addEventListener('mousedown', function (e) { if (opts.browse) e.preventDefault(); }, true);
   d.addEventListener('submit', function (e) { e.preventDefault(); });
   d.addEventListener('click', function (e) {
@@ -312,15 +368,15 @@
   });
 
   // inline editing
-  d.addEventListener('focusin', function (e) { var n = e.target.closest('[contenteditable]'); if (n) { typed = false; editing = n; frame(); try { d.execCommand('defaultParagraphSeparator', false, 'p'); } catch (x) {} } });
-  d.addEventListener('focusout', function (e) { if (editing && e.target === editing) { if (fmt.contains(e.relatedTarget)) return; var fgrid = editing.closest('.fg'), n = editing; editing = null; if (n.classList.contains('ps-tx')) n.removeAttribute('contenteditable'); fmt.style.display = 'none'; post({ type: 'done' }); if (typed && !drag) settle(fgrid); frame(); } });
+  d.addEventListener('focusin', function (e) { var n = e.target.closest('[contenteditable]'); if (n) { typed = false; editing = n; frame(); gridTools(); try { d.execCommand('defaultParagraphSeparator', false, 'p'); } catch (x) {} } });
+  d.addEventListener('focusout', function (e) { if (editing && e.target === editing) { if (fmt.contains(e.relatedTarget)) return; gt.style.display = 'none'; var fgrid = editing.closest('.fg'), n = editing; editing = null; if (n.classList.contains('ps-tx')) n.removeAttribute('contenteditable'); fmt.style.display = 'none'; post({ type: 'done' }); if (typed && !drag) settle(fgrid); frame(); } });
   d.addEventListener('dblclick', function (e) { if (opts.thumb || opts.browse || editing) return; var t = e.target.closest('.ps-tx'); if (t) type(t, e.clientX, e.clientY); });
   function send() {
     var s = editing.closest('[data-n],[data-s]'), id = s && (s.dataset.n || s.dataset.s); if (!s) return;
     if (editing.dataset.r) post({ type: 'text', id: id, key: editing.dataset.r, rich: true, value: editing.innerHTML });
     else post({ type: 'text', id: id, key: editing.dataset.e, value: editing.innerText.replace(/\u00a0/g, ' ').replace(/\n$/, '') });
   }
-  d.addEventListener('input', function (e) { typed = true; if (e.target === editing) { if (editing.innerHTML === '<br>') editing.innerHTML = ''; send(); fit(); outline(); frame(); } });
+  d.addEventListener('input', function (e) { typed = true; if (e.target === editing) { if (editing.innerHTML === '<br>') editing.innerHTML = ''; send(); fit(); outline(); frame(); gridTools(); } });
   d.addEventListener('paste', function (e) { if (!editing) return; e.preventDefault(); d.execCommand('insertText', false, e.clipboardData.getData('text/plain')); });
   // The block a plain text field belongs to, when its size and alignment can be set from the toolbar.
   var owner = function (n) { var b = n && n.dataset.e && n.closest('[data-b]'); return b && /^(heading|quote)$/.test(b.dataset.k) && /^blocks\.\d+\.(words|quote)$/.test(n.dataset.e) ? b : null; };

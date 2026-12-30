@@ -74,6 +74,9 @@
   });
   $$('.s-listing').forEach(function (s) { var l = $$('.ups>li', s), m = $('[data-more]', s); if (!l.length || !m) return; var n = +m.dataset.more; m.onclick = function () { var first = l[n]; n += +m.dataset.more; l.forEach(function (x, i) { x.hidden = i >= n; }); m.parentNode.hidden = n >= l.length; if (first) { var a = $('a', first); if (a) a.focus(); } }; });
 
+  // Subscribing opens the visitor's own calendar app, which then follows this calendar.
+  $$('[data-sub]').forEach(function (a) { var u = new URL('calendar.ics', a.href.replace(/index\.html$/, '')); a.href = /^http/.test(u.protocol) ? 'webcal://' + u.host + u.pathname : u.href; });
+
   /* calendar: the list is on the page already. This adds a month, as a real table, and buttons to switch. */
   $$('[data-cal]').forEach(function (box) {
     var ev = $$('[data-day]', box).map(function (a) { return { a: a, s: a.dataset.day, e: a.dataset.end, t: a.textContent.toLowerCase() }; }), list = $('ul', box); var mon = box.dataset.cal === '1' ? 1 : 0, lang = box.dataset.lang;
@@ -86,7 +89,7 @@
       for (var i = 0; i < 7; i++) { var dn = new Date(2023, 0, 1 + i + mon); top.append(E('th', { scope: 'col', abbr: dn.toLocaleDateString(lang, { weekday: 'long' }), text: dn.toLocaleDateString(lang, { weekday: 'short' }) })); }
       var body = E('tbody'), st = new Date(at); st.setDate(1 - (at.getDay() - mon + 7) % 7);
       for (var r = 0; r < 6; r++) { var row = E('tr'), any = false; for (var k = 0; k < 7; k++) { var t = new Date(st.getFullYear(), st.getMonth(), st.getDate() + r * 7 + k), s = iso(t), out = t.getMonth() !== at.getMonth(); if (!out) any = true;
-        row.append(E('td', { class: (out ? 'out' : '') + (s === now ? ' now' : '') }, [E('b', {}, [E('span', { class: 'sr', text: t.toLocaleDateString(lang, { month: 'long' }) + ' ' }), String(t.getDate()), s === now ? E('span', { class: 'sr', text: ', today' }) : null])].concat(ev.filter(function (x) { return x.s <= s && (x.e || x.s) >= s && hits(x); }).map(function (x) { return E('a', { href: x.a.href, text: $('.ct', x.a).textContent }); })))); } if (any) body.append(row); }
+        row.append(E('td', { class: (out ? 'out' : '') + (s === now ? ' now' : '') }, [E('b', {}, [E('span', { class: 'sr', text: t.toLocaleDateString(lang, { month: 'long' }) + ' ' }), String(t.getDate()), s === now ? E('span', { class: 'sr', text: ', today' }) : null])].concat(ev.filter(function (x) { return x.s <= s && (x.e || x.s) >= s && hits(x); }).map(function (x) { return E('a', { href: x.a.href, style: x.a.getAttribute('style'), text: $('.ct', x.a).textContent }); })))); } if (any) body.append(row); }
       grid.replaceChildren(E('caption', {}, [E('span', { class: 'sr', text: (box.dataset.name || 'Events') + ', ' + name })]), E('thead', {}, [top]), body);
     }
     // With no events yet, the month still shows, so the page looks like the calendar it is.

@@ -4,6 +4,8 @@
   var d = document, w = window, files = {}, search = '[]';
   // Only runs sandboxed, and only for the page that it came from.
   if (self.origin !== 'null' || parent === w) return;
+  // YouTube and Vimeo play in a window over the preview. Other players load in place, as on the site.
+  var WATCH = /^https:\/\/(www\.youtube-nocookie\.com\/embed\/[\w-]{11}|player\.vimeo\.com\/video\/\d+(\?h=\w+)?)$/;
   var post = function (m) { parent.postMessage(Object.assign({ ps: 1 }, m), '*'); };
   var note = function (t) { post({ type: 'note', text: t }); };
 
@@ -39,6 +41,9 @@
       var path = /^([a-z]+:|\/)/i.test(raw) ? u.pathname.replace(/^\/~(?=\/|$)/, '') : '/' + raw.split(/[?#]/)[0];
       post({ type: 'go', path: path, hash: u.hash });
     });
+    // Phones and tablets show no scrollbar beside the page, so the preview at those widths takes none either and lays the page
+    // out at the full width, as the device would.
+    d.addEventListener('DOMContentLoaded', function () { var st = d.createElement('style'); st.textContent = '@media(max-width:1024px){html{scrollbar-width:none}html::-webkit-scrollbar{display:none}}'; d.head.appendChild(st); });
     d.addEventListener('DOMContentLoaded', function () {
       var ws = d.querySelectorAll('.wv[data-src]'); if (!ws.length) return; post({ type: 'still' });
       Array.prototype.forEach.call(ws, function (v) { var id = /\/embed\/([\w-]{11})/.exec(v.dataset.src); if (id && !v.querySelector('img')) { var i = d.createElement('img'); i.src = 'https://i.ytimg.com/vi/' + id[1] + '/hqdefault.jpg'; i.alt = ''; v.appendChild(i); } });
@@ -46,7 +51,7 @@
     w.addEventListener('submit', function (e) { if (e.defaultPrevented) return; e.preventDefault(); note('This is a preview, so nothing was sent.'); });
     // YouTube and Vimeo need more access than this frame has, so Preview plays their videos on top of it.
     d.addEventListener('click', function (e) {
-      var y = e.target.closest('.yt'); if (!y || y.classList.contains('vout')) return; e.stopPropagation(); e.preventDefault();
+      var y = e.target.closest('.yt'); if (!y || y.classList.contains('vout') || !WATCH.test(y.dataset.src)) return; e.stopPropagation(); e.preventDefault();
       post({ type: 'watch', src: y.dataset.src });
     }, true);
     w.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !e.defaultPrevented && !d.querySelector('dialog[open]') && !d.body.classList.contains('menu-open')) post({ type: 'esc' }); }, true);

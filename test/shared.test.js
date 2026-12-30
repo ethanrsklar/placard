@@ -76,7 +76,7 @@ test('a damaged document is repaired', () => { for (const x of [null, [], { page
 test('header effects reach the page', () => {
   const d = cleanDoc({ ...structuredClone(TEMPLATES.find((t) => t.id === 'commonground').doc), header: { active: 'roll', hovC: '#ff0000', hovMs: 400, sticky: true, shrink: true, intro: 'down', cur: 'bold', sep: 'slash', brandFx: 'nope' } }), page = d.pages.find((p) => p.id === d.home);
   const h = renderPage(makeCtx({ doc: d, page })), e = renderPage(makeCtx({ doc: d, page, edit: true }));
-  assert.match(h, /class="hd hd-left sticky[^"]* ha-roll hc-bold shr/); assert.match(h, /--vc:#ff0000;--vt:#111111;--vs:400ms/); assert.match(h, /<span class="rl"><span data-t="/); assert.match(h, /<i class="sp" aria-hidden="true">\/<\/i>/);
+  assert.match(h, /class="hd hd-left sticky[^"]* ha-roll ml-full hc-bold shr/); assert.match(h, /--vc:#ff0000;--vt:#111111;--vs:400ms/); assert.match(h, /<span class="rl"><span data-t="/); assert.match(h, /<i class="sp" aria-hidden="true">\/<\/i>/);
   assert.doesNotMatch(e + h, /in-down/); assert.doesNotMatch(h, /bf-/);
 });
 
@@ -125,7 +125,7 @@ test('a link in text can point at a part of a page', async () => { const { clean
 test('an empty calendar still shows its month in the editor, and says where to add events', () => {
   const doc = cleanDoc({ title: 'S', pages: [{ title: 'Home', sections: [] }, { id: 'cal', title: 'Calendar', coll: 'events', sections: [{ type: 'calendar', heading: 'Calendar' }] }] }), page = doc.pages[1];
   const h = renderPage(makeCtx({ doc, page, edit: true }), {}), days = (h.match(/<td class="(?: now)?"/g) || []).length;
-  assert.ok(days >= 28 && days <= 31, `a day for every day of the month, got ${days}`); assert.equal((h.match(/class="(?:out)? now"/g) || []).length, 1); assert.match(h, /choose Calendar, then Add event/);
+  assert.ok(days >= 28 && days <= 31, `a day for every day of the month, got ${days}`); assert.equal((h.match(/class="(?:out)? now"/g) || []).length, 1); assert.match(h, /Open Calendar in the side menu/);
   const live = renderPage(makeCtx({ doc, page, isStatic: true }), {}); assert.ok(!/calm2/.test(live), 'the published page draws its own month'); assert.match(live, /No events yet\./);
 });
 

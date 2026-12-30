@@ -8,7 +8,7 @@ import { mediaMap, serveMedia } from './media.js';
 import { primaryDomain, siteUrl } from './domains.js';
 import { makeCtx, renderPage, cleanDoc } from '../shared/render.js';
 import { esc, safeUrl, money, fmtDate, allSections } from '../shared/util.js';
-import { isLive, accessOf, pathOf, parentOf, feed, searchIndex } from '../shared/collections.js';
+import { isLive, accessOf, pathOf, parentOf, feed, searchIndex, icsFile, itemsOf } from '../shared/collections.js';
 import * as shop from './shop.js';
 import * as cal from './booking.js';
 import { personOf, canSee, wall, accountPage, memberAction } from './members.js';
@@ -63,6 +63,7 @@ export async function servePublic(site, host, req, res) {
   }
   if (req.path === '/search.json') return res.json(searchIndex(makeCtx({ doc: { ...doc, pages: doc.pages.filter((p) => !lockOf(doc, p)) }, media: mediaMap(site.id), siteId: site.id }), url));
   const fm = req.path.match(/^\/([\w-]+)\/rss\.xml$/), fc = fm && doc.pages.find((p) => p.slug === fm[1] && p.coll === 'blog'); if (fc && !locked.has(fc.id) && !lockOf(doc, fc) && accessOf(doc, fc) === 'public') return res.type('application/rss+xml').send(feed(mk(null), fc, origin, (p) => origin + url(p)));
+  const im = req.path.match(/^\/([\w-]+)\/calendar\.ics$/), ic = im && doc.pages.find((p) => p.slug === im[1] && p.coll === 'events'); if (ic && !locked.has(ic.id) && !lockOf(doc, ic) && accessOf(doc, ic) === 'public') return res.type('text/calendar').send(icsFile({ doc }, itemsOf(doc, ic.id).filter((p) => p.data.start), ic.title));
   if (req.path.startsWith('/_ps/') || /^\/(account|order|booking)(\/|$)/.test(req.path)) return service(site, doc, req, res, { person, can, shell });
   if (!['GET', 'HEAD'].includes(req.method)) return res.status(405).end();
 

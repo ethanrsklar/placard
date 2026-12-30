@@ -69,3 +69,13 @@ body:not(.browse):not(.thumb) [contenteditable=true],body:not(.browse):not(.thum
 
 /* Placard: the controls look like the signs in the rail. */
 .ps-bar,.ps-bb{border:2px solid #0f2f3a}.ps-bar{border-radius:9px}button.ps-add{border-radius:9px;line-height:34px;border:2px solid #fff}button.ps-t:focus-visible,button.ps-add:focus-visible,button.ps-rows:focus-visible{outline:3px solid #0f2f3a;outline-offset:-4px}
+
+/* The phone and tablet views take no scrollbar, as on the devices, so a layout is made at the width visitors will see:
+   390px for phones and 820px for tablets. */
+@media(max-width:1024px){html{scrollbar-width:none}html::-webkit-scrollbar{display:none}}
+
+/* Editing a table on the page */
+.ps-gt>div>b{color:#c5d1d5;font:600 13px/34px system-ui,sans-serif;padding:0 6px 0 10px;white-space:nowrap}.ps-gt>div>i{width:1px;height:20px;background:#46626b;margin:auto 4px}
+[data-grid] [data-e]{cursor:text;min-height:1.5em;min-width:2ch}[data-grid] :is(td,th)[contenteditable]:focus,[data-grid] :is(td,th).ps-tx:focus{outline:3px solid #0a6f86;outline-offset:-3px}[data-grid] [data-e]:empty::before{content:attr(data-ph);opacity:.55;font-weight:400}
+[data-grid] :is(p,h3,span)[data-e]:empty{display:inline-block;min-width:5em}
+.ps-adds{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px!important}.ps-adds button{all:unset;cursor:pointer;font:600 14px/1.3 system-ui,sans-serif;color:#0f2f3a;background:#fff;border:1.5px dashed #6d8087;border-radius:6px;padding:9px 14px}.ps-adds button:hover{border-style:solid;background:#edf3f4}.ps-adds button:focus-visible{outline:3px solid #0a6f86;outline-offset:2px}.thumb .ps-adds,.browse .ps-adds{display:none}

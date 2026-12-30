@@ -28,7 +28,7 @@
       if (m.type === 'again') setTimeout(function () { run(m.id); }, 60);
       if (m.type !== 'page') return;
       for (var k in m.blobs) files[k] = URL.createObjectURL(m.blobs[k]);
-      var html = m.html.replace(/blob:https?:[^"'\s),\\]+/g, function (u) { return files[u] || u; }).replace('</head>', '<style>@media(max-width:860px){.js body:not(.menu-open) .hd nav{display:none!important}}*,*::before,*::after{animation:none!important;transition:none!important}</style></head>');
+      var html = m.html.replace(/blob:https?:[^"'\s),\\]+/g, function (u) { return files[u] || u; }).replace('</head>', '<style>.js.nar body:not(.menu-open) .hd nav{display:none!important}*,*::before,*::after{animation:none!important;transition:none!important}</style></head>');
       d.open(); listen(); d.write(html); d.close();
       var go = function () { var s = d.createElement('script'); s.src = base + 'axe.js'; s.onload = function () { var wait = d.fonts ? Promise.race([d.fonts.ready, new Promise(function (r) { setTimeout(r, 2500); })]) : Promise.resolve(); wait.then(function () { setTimeout(function () { run(m.id); }, 60); }); }; s.onerror = function () { post({ type: 'result', id: m.id, error: 'The checker did not load.' }); }; d.head.appendChild(s); };
       if (d.readyState === 'complete') go(); else w.addEventListener('load', go);

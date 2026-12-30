@@ -38,13 +38,15 @@ The federal rule for public schools (28 CFR Part 35, Subpart H) uses WCAG 2.1 Le
 ## Made for schools
 
 - **Alert bar** for closings, delays and early dismissals, with one-press starters, urgency levels and an end time
-- **Staff directory** pasted from a spreadsheet, with search and a department filter
+- **Staff directory** with search and a department filter. Type in it on the page, or bring it in from Excel
 - **Document library** in folders, showing each file's type and size
-- **Calendar page** in month and list views, with search, a page for each event and a calendar file. Put a calendar on any other page and it shows the same events
+- **Calendars** in the side menu: click a day, add an event, repeat it weekly or monthly. Keep several, each with a color. Import from Google, Outlook, Apple or a spreadsheet, export any of them, and let families subscribe in their own calendar app
+- **Calendar pages** in month and list views, with search and a page for each event. Put one calendar, or all of them together, on any other page
 - **Program finder** with search, categories and a page for each program, class, club or team
-- **News and a live feed**, with categories, scheduling and RSS
-- **Quick links** with pictograms, **bell schedules and other tables**, **lunch menus**, **forms** and **maps**
+- **News** in the side menu, and a live feed, with categories, scheduling and RSS
+- **Quick links** with pictograms, **bell schedules and other tables** and **lunch menus** that you type straight into on the page, or fill from an Excel file, **forms** and **maps**
 - **Translate menu** that lists each language in its own name and opens Google Translate
+- **A header that always fits on one line.** Links that stop fitting move closer, then fold into the menu button at the right. Six styles for the open menu, from a side drawer to tiles, and none of them covers an alert
 - **Nondiscrimination notice** in the footer, with a starting text to replace with your own
 - **Nine templates** for a district, career and technical center, high school, elementary school, college department, adult education program, library, arts program and single class, plus a blank one
 

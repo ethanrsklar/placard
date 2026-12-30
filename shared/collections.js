@@ -25,7 +25,7 @@ export const COLLECTIONS = {
     T('sku', 'SKU'), { key: 'weight', type: 'num', label: 'Weight in kg', min: 0, max: 1000, when: shipped }, { key: 'file', type: 'media', label: 'File to deliver', accept: 'any', server: true, hint: 'Buyers get a private link after paying', when: (p) => p.kind === 'digital' },
     T('ask', 'Question for the buyer', { ph: 'Name to engrave', hint: 'Adds a box above the button' }), ...CATS, FEAT, { key: 'sold', type: 'toggle', label: 'Sold out' }, { key: 'waitlist', type: 'toggle', label: 'Offer a waitlist when sold out', def: true, server: true }, { key: 'reviews', type: 'toggle', label: 'Allow reviews', def: true, server: true }, { key: 'related', type: 'toggle', label: 'Show related products', def: true },
     T('pay', 'Payment link', { ph: 'https://', hint: 'From Stripe, PayPal or similar. The button opens it instead of adding to the cart.' })] },
-  events: { label: 'Calendar', item: 'event', hint: 'A month and a list view, with a page for each event', sort: 'start', variant: 'lines', fields: [{ key: 'start', type: 'date', label: 'Starts' }, { key: 'end', type: 'date', label: 'Ends' }, T('venue', 'Place'), T('address', 'Address'), COVER, EXC(''), T('btn', 'Button text', { ph: 'Get tickets' }), { key: 'href', type: 'link', label: 'Button link' }, ...CATS, FEAT] },
+  events: { label: 'Calendar', item: 'event', hint: 'A month and a list view, with a page for each event', sort: 'start', variant: 'lines', fields: [{ key: 'start', type: 'date', label: 'Starts' }, { key: 'end', type: 'date', label: 'Ends' }, T('venue', 'Place'), T('address', 'Address'), COVER, EXC(''), T('btn', 'Button text', { ph: 'Get tickets' }), { key: 'href', type: 'link', label: 'Button link' }, ...CATS, FEAT, T('uid', '', { hidden: true })] },
   portfolio: { label: 'Programs', item: 'program', hint: 'Programs, classes, clubs or teams, each with its own page', sort: 'hand', variant: 'grid', fields: [COVER, T('client', 'Detail', { ph: 'Grades 10 to 12, half day' }), EXC(''), ...CATS, FEAT] },
   course: { label: 'Course', item: 'lesson', hint: 'Lessons in chapters, with progress', sort: 'hand', variant: 'chapters', fields: [T('chapter', 'Chapter'), T('video', 'Video link', { ph: 'YouTube or Vimeo' }), { key: 'media', type: 'media', label: 'Or an uploaded video', accept: 'video' }, T('length', 'Length', { ph: '8 min' }), { key: 'cues', type: 'textarea', label: 'Captions for an uploaded video', max: 200000, hint: 'Paste an SRT or VTT caption file', when: (p) => !!p.media }, { key: 'script', type: 'textarea', label: 'Transcript', max: 100000 }, COVER, EXC('')] }
 };
@@ -148,10 +148,16 @@ const vevent = (c, p) => {
   const d = p.data, a = zoned(d.start, c.doc.tz), b = zoned(d.end, c.doc.tz); if (!Number.isFinite(a)) return [];
   return ['BEGIN:VEVENT', `UID:${p.id}@placard`, `DTSTAMP:${utc(a)}`, ...(wholeDay(d) ? [`DTSTART;VALUE=DATE:${d.start.slice(0, 10).replace(/-/g, '')}`, `DTEND;VALUE=DATE:${new Date(Date.parse((d.end || d.start).slice(0, 10) + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10).replace(/-/g, '')}`] : [`DTSTART:${utc(a)}`, `DTEND:${utc(Number.isFinite(b) && b > a ? b : a + 36e5)}`]), `SUMMARY:${icsText(p.title)}`, `LOCATION:${icsText([d.venue, d.address].filter(Boolean).join(', '))}`, `DESCRIPTION:${icsText(d.excerpt)}`, 'END:VEVENT'];
 };
+// Lines in a calendar file are at most 75 bytes. Longer ones go on after a line break and a space.
+const fold = (line) => { const enc = new TextEncoder(); let out = '', n = 0; for (const ch of line) { const b = enc.encode(ch).length; if (n + b > 73) { out += '\r\n '; n = 1; } out += ch; n += b; } return out; };
 // A calendar file holding every event in the list.
 export function icsAll(c, l, name = '') {
-  const ev = l.flatMap((p) => vevent(c, p)); if (!ev.length) return '';
-  return 'data:text/calendar;charset=utf-8,' + encodeURIComponent(['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Placard//EN', ...(name ? [`X-WR-CALNAME:${icsText(name)}`] : []), ...ev, 'END:VCALENDAR'].join('\r\n'));
+  const t = icsFile(c, l, name); return t && 'data:text/calendar;charset=utf-8,' + encodeURIComponent(t);
+}
+// The same file as text. Published calendars also have it at an address that other calendars can subscribe to.
+export function icsFile(c, l, name = '') {
+  const ev = l.flatMap((p) => vevent(c, p)); if (!ev.length && !name) return '';
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Placard//EN', ...(name ? [`X-WR-CALNAME:${icsText(name)}`] : []), 'REFRESH-INTERVAL;VALUE=DURATION:PT6H', 'X-PUBLISHED-TTL:PT6H', ...ev, 'END:VCALENDAR'].join('\r\n').replace(/[^\r\n]{74,}/g, fold);
 }
 const ics = (c, p) => icsAll(c, [p]);
 const mapUrl = (a) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a);
@@ -216,4 +222,9 @@ export function jsonLd(c, origin, path) {
   }
   return `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', ...o }).replace(/</g, '\\u003c')}</script>\n`;
 }
+// Calendars have a color each, so several can be told apart when they are shown together.
+export const CAL_COLORS = ['#0a6f86', '#a3195b', '#2f6b1f', '#8a4b00', '#5b3aa8', '#a8201a', '#1f4fa3', '#4a5459'];
+export const calendarsOf = (doc) => doc.pages.filter((p) => p.coll === 'events');
+export const calColor = (doc, id) => { const l = calendarsOf(doc), i = l.findIndex((p) => p.id === id); return (l[i] && l[i].color) || CAL_COLORS[Math.max(0, i) % CAL_COLORS.length]; };
+export { wholeDay };
 export const today = (tz) => localStamp(Date.now(), tz);

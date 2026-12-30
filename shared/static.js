@@ -1,7 +1,7 @@
 // Renders a whole site to plain files with relative links. Used by the HTML export and by GitHub Pages publishing.
 import { makeCtx, renderPage } from './render.js';
 import { esc, safeUrl, allSections } from './util.js';
-import { isLive, accessOf, pathOf, feed, searchIndex } from './collections.js';
+import { isLive, accessOf, pathOf, feed, searchIndex, icsFile, itemsOf } from './collections.js';
 import { lockOf, lockScreen, sealText, STAY } from './locks.js';
 
 // pretty (the default): link to folders (/work/) rather than to index.html files. site.js puts index.html back when the
@@ -58,6 +58,7 @@ export function buildStatic({ doc, media, siteId, locked = new Set(), appUrl = '
     const nf = pages.find((p) => p.id === open.notFound);
     text['404.html'] = nf ? make(nf, root, { path: '/404', status: 404, title: nf.seoTitle || 'Page not found' }) : make(null, root, { status: 404, title: 'Page not found', main: `<section class="s"><div class="gate"><h1 class="h2">Page not found</h1><p><a href="${esc(root)}">Go to the home page</a></p></div></section>` });
   }
+  for (const p of pages) if (p.coll === 'events' && !lockOf(doc, p)) text[`${p.slug}/calendar.ics`] = icsFile({ doc }, itemsOf(open, p.id).filter((x) => x.data.start), p.title);
   if (origin) {
     const root = new URL(origin).pathname.replace(/\/$/, '') + '/';
     for (const p of pages) if (p.coll === 'blog' && !lockOf(doc, p)) text[`${p.slug}/rss.xml`] = feed(full, p, origin, (x) => { const y = pathOf(open, x); return origin + (y ? `/${y}/` : '/'); });

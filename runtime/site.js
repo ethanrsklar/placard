@@ -29,12 +29,45 @@ function boot() {
   function fit() { $$('.sz-fit,.fbig').forEach(function (h) { var p = h.parentNode, cs = getComputedStyle(p), w = p.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); h.style.fontSize = '100px'; h.style.display = 'inline-block'; var k = h.offsetWidth; h.style.display = ''; if (k && w) h.style.fontSize = Math.min(100 * w / k * 0.995, innerHeight * 0.5) + 'px'; }); }
   fit(); addEventListener('resize', fit); if (d.fonts) d.fonts.ready.then(fit);
 
+  /* fit: this block is the same in site.js and preview.js, and a test keeps it so. */
+  // Puts the links behind the menu button when the header no longer fits on one line, and says where the open menu starts.
+  function fitHeader() {
+    var h = document.querySelector('header.hd'), root = document.documentElement; if (!h) return;
+    if (document.body.classList.contains('menu-open')) return menuTop();
+    var wide = function (n) { return n ? n.getBoundingClientRect().width : 0; };
+    var set = function (nar, snug, loose) { root.classList.toggle('nar', nar); h.classList.toggle('snug', !!snug); h.classList.toggle('loose', !!loose); h.classList.remove('lean', 'leaner'); if (nar) ['lean', 'leaner'].forEach(function (k) { if (tight()) h.classList.add(k); }); };
+    // On a small phone the name keeps its room: first the extra button goes (it is in the menu too), then the word Menu.
+    var tight = function () { var b = h.querySelector('.brand'); return b && (b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().width < Math.min(110, wide(b.firstElementChild) || 110)); };
+    if (innerWidth <= 860) return set(true, false); if (/hd-(side|overlay)/.test(h.className)) return set(false, false);
+    var kid = function (q) { return h.querySelector(':scope>' + q); };
+    var room = function (loose) {
+      var cs = getComputedStyle(h), all = h.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), gap = parseFloat(cs.columnGap) || 0;
+      h.classList.add('fitm'); var b = wide(kid('.brand')), n = wide(kid('nav')), t = wide(kid('.tools')); h.classList.remove('fitm');
+      if (h.classList.contains('hd-center')) return Math.max(n, b + 2 * (t + gap)) <= all;
+      if (h.classList.contains('hd-split') && !loose) return b + 2 * (Math.max(n, t) + gap) <= all;
+      if (h.classList.contains('np-center') && !loose) return n + 2 * (Math.max(b, t) + gap) <= all;
+      return b + n + gap + (t ? t + gap : 0) <= all;
+    };
+    // In order: as designed, closer together, no longer centered on the page, then folded into the menu button.
+    set(false); if (room()) return; set(false, true); if (room()) return; if (/hd-split|np-center/.test(h.className)) { set(false, true, true); if (room(true)) return; } set(true);
+  }
+  function menuTop() {
+    var h = document.querySelector('header.hd'), bar = document.querySelector('.abar'); if (!h) return;
+    h.style.setProperty('--mt', Math.max(0, bar && bar.offsetHeight ? bar.getBoundingClientRect().bottom : 0) + 'px'); h.style.setProperty('--hb', Math.max(0, h.getBoundingClientRect().bottom) + 'px');
+  }
+  /* /fit */
+  fitHeader(); addEventListener('resize', function () { if (body.classList.contains('menu-open') && innerWidth > 860 && !d.querySelector('.hd-overlay')) menu(false); fitHeader(); }); if (d.fonts) d.fonts.ready.then(fitHeader); addEventListener('load', fitHeader);
+  // Larger text, wider letter spacing or a late logo change what fits too.
+  if (window.ResizeObserver && d.querySelector('header.hd')) { var fr, ro = new ResizeObserver(function () { cancelAnimationFrame(fr); fr = requestAnimationFrame(fitHeader); }); $$('header.hd>.brand,header.hd>nav>*,header.hd>.tools,.abar').forEach(function (n) { ro.observe(n); }); }
+
   // menu
   var mb = d.querySelector('.mb');
   // menu-closing keeps the header above the page while the menu fades or slides away.
-  var shut; function menu(open) { if (!open) setTimeout(function () { $$('.fold>button').forEach(function (x) { x.setAttribute('aria-expanded', 'false'); }); }, 400); var was = body.classList.contains('menu-open'); clearTimeout(shut); body.classList.toggle('menu-closing', was && !open); if (was && !open) shut = setTimeout(function () { body.classList.remove('menu-closing'); }, 600); body.classList.toggle('menu-open', open); mb.setAttribute('aria-expanded', open); mb.firstChild.textContent = open ? 'Close' : 'Menu'; }
+  var shut; function menu(open) { if (!open) setTimeout(function () { $$('.fold>button').forEach(function (x) { x.setAttribute('aria-expanded', 'false'); }); }, 400); var was = body.classList.contains('menu-open'); clearTimeout(shut); body.classList.toggle('menu-closing', was && !open); if (was && !open) shut = setTimeout(function () { body.classList.remove('menu-closing'); }, 600); body.classList.toggle('menu-open', open); if (open) menuTop(); $$('main,.ft,.hd:is(.ml-full,.ml-list,.ml-tiles,.ml-drawer)>.tools').forEach(function (n) { n.inert = open; }); mb.setAttribute('aria-expanded', open); mb.firstChild.textContent = open ? 'Close' : 'Menu'; }
   if (mb) {
-    var narrow = matchMedia('(max-width:860px)');
+    var narrow = { get matches() { return d.documentElement.classList.contains('nar'); } };
+    // The dimmed page beside a drawer or sheet closes it.
+    d.addEventListener('click', function (e) { if (body.classList.contains('menu-open') && e.target === d.querySelector('header.hd')) menu(false); });
     mb.addEventListener('click', function () { menu(!body.classList.contains('menu-open')); });
     d.addEventListener('keydown', function (e) { if (e.key === 'Escape' && body.classList.contains('menu-open') && !(narrow.matches && d.querySelector('.fold>button[aria-expanded=true]'))) { menu(false); mb.focus(); } });
     $$('.fold>button').forEach(function (b) {
@@ -66,7 +99,58 @@ function boot() {
       g.style.setProperty('--off', g.classList.contains('vp-end') ? spare : Math.floor(spare / 2));
     });
   }
-  offset(); addEventListener('resize', offset);
+  // Phone and tablet block layouts are made at one width in the editor: 390px for phones, 820px for tablets. Rows are a share
+  // of the width, but text keeps its size, so on a wider phone the rows get taller while the text takes fewer lines, and a
+  // gap opens under it. Text, headings and quotes give back the rows they no longer need, measured against what they needed
+  // in the editor, and the blocks below move up. Room the layout left on purpose stays. Rows another block still uses stay too.
+  var FITS = /(^|\s)fb-(text|heading|quote)(\s|$)/;
+  function compact() {
+    var phone = matchMedia('(max-width:720px)').matches;
+    document.querySelectorAll('.fg').forEach(function (g) {
+      var kids = Array.prototype.filter.call(g.children, function (n) { return n.classList.contains('fb'); });
+      kids.forEach(function (n) { if (n.dataset.cy) { n.style.setProperty('--' + n.dataset.cm + 'y', n.dataset.cy); n.style.setProperty('--' + n.dataset.cm + 'h', n.dataset.ch); delete n.dataset.cy; delete n.dataset.ch; delete n.dataset.cm; } });
+      if (g.dataset.cr) { g.style.setProperty(g.dataset.cv, g.dataset.cr); delete g.dataset.cr; delete g.dataset.cv; }
+      var m = phone && g.classList.contains('ph-custom') ? 'm' : !phone && tab.matches && g.classList.contains('tb-custom') ? 'k' : '';
+      if (!m || !kids.length) return;
+      var D = m === 'm' ? 390 : 820, A = m === 'm' ? 6 : 2.5, cols = m === 'm' ? 8 : 24;
+      var pr = d.createElement('i'); g.appendChild(pr);
+      var size = function (w, h) { pr.style.cssText = 'position:absolute;display:block;visibility:hidden;pointer-events:none;left:0;top:0;padding:0;border:0;box-sizing:content-box;width:' + w + ';height:' + h; var q = pr.getBoundingClientRect(); return [q.width, q.height]; };
+      var a = size('calc(var(--u)*100)', 'var(--g)'), u = a[0] / 100, gap = a[1], gut = size('var(--gut)', '0')[0], cw = size('var(--cw)', '0')[0] || 1e6; pr.remove();
+      var cq = g.parentNode.clientWidth, uD = Math.min(cw, cq - (d.documentElement.clientWidth - D) - 2 * gut) / 100;
+      if (!(u > 0) || !(uD > 0) || Math.abs(uD - u) < 0.02) return;
+      var rh = Math.max(6, A * u - gap), rhD = Math.max(6, A * uD - gap), colw = (100 * u - (cols - 1) * gap) / cols, colwD = (100 * uD - (cols - 1) * gap) / cols;
+      var tall = function (n, w, uu) { var c = n.cloneNode(true); c.removeAttribute('id'); c.setAttribute('aria-hidden', 'true'); c.style.position = 'absolute'; c.style.visibility = 'hidden'; c.style.left = '0'; c.style.top = '0'; c.style.height = 'auto'; c.style.minHeight = '0'; c.style.width = w + 'px'; c.style.gridArea = 'auto'; c.style.animation = 'none'; if (uu) c.style.setProperty('--u', uu + 'px'); g.appendChild(c); var h = c.getBoundingClientRect().height; c.remove(); return h; };
+      var B = kids.filter(function (n) { return getComputedStyle(n).display !== 'none'; }).map(function (n) {
+        var y = +n.style.getPropertyValue('--' + m + 'y'), h = +n.style.getPropertyValue('--' + m + 'h'), w = +n.style.getPropertyValue('--' + m + 'w'), b = { n: n, y: y, h: h, e: h };
+        if (y && h && FITS.test(n.className) && !/(^|\s)va-(mid|end)(\s|$)/.test(n.className)) {
+          // In rows, with fractions: what the text needs now, and what it needed in the editor. The block keeps the room it had
+          // beyond the text there, and never less than the text needs.
+          var W = n.getBoundingClientRect().width, now = (tall(n, W) + gap) / (rh + gap), was = (tall(n, Math.max(1, W + (colwD - colw) * (w || 1)), uD) + gap) / (rhD + gap);
+          b.e = Math.min(h, Math.max(Math.ceil(now - 0.02), Math.round(h - (was - now))));
+        }
+        return b;
+      }).filter(function (b) { return b.y && b.h; });
+      var end = 0; B.forEach(function (b) { end = Math.max(end, b.y + b.h); });
+      var used = [], freed = [], cut = [], r, i;
+      B.forEach(function (b) { for (r = b.y; r < b.y + b.e; r++) used[r] = 1; for (r = b.y + b.e; r < b.y + b.h; r++) freed[r] = 1; });
+      var n0 = 0; for (r = 0; r <= end; r++) { if (freed[r] && !used[r]) n0++; cut[r] = n0; }
+      if (!n0) return;
+      var before = function (line) { return line > 0 ? cut[line - 1] || 0 : 0; };
+      B.forEach(function (b) {
+        var ny = b.y - before(b.y), nh = b.h - (before(b.y + b.h) - before(b.y));
+        if (ny === b.y && nh === b.h) return;
+        b.n.dataset.cm = m; b.n.dataset.cy = b.y; b.n.dataset.ch = b.h;
+        b.n.style.setProperty('--' + m + 'y', ny); b.n.style.setProperty('--' + m + 'h', Math.max(1, nh));
+      });
+      // The section's own height in rows shrinks by the same amount.
+      var v = m === 'm' ? '--mrows' : '--trows', was = +g.style.getPropertyValue(v);
+      if (was > 0) { g.dataset.cv = v; g.dataset.cr = was; g.style.setProperty(v, Math.max(m === 'm' ? 0 : 1, was - n0)); }
+    });
+  }
+  var lay = function () { compact(); offset(); }, lt;
+  lay(); addEventListener('resize', function () { clearTimeout(lt); lt = setTimeout(lay, 120); });
+  if (d.fonts && d.fonts.ready) d.fonts.ready.then(lay);
+  addEventListener('load', lay);
   var over = d.querySelector('.hd.over.sticky,.hd.shr');
   if (over) { var shr = over.classList.contains('shr'), sc = function () { over.classList.toggle('scrolled', scrollY > (shr && over.classList.contains('scrolled') ? 8 : 60)); }; addEventListener('scroll', sc, { passive: true }); sc(); }
 
@@ -111,6 +195,7 @@ function boot() {
 
   d.addEventListener('click', function (e) {
     var lb = e.target.closest('.lb'); if (lb) return openBox(lb);
+    var cov = e.target.closest('.vcov'); if (cov) { cov.remove(); return; }
     var yt = e.target.closest('.yt');
     if (yt && !yt.classList.contains('vout')) {
       var f = d.createElement('iframe');

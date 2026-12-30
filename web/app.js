@@ -161,7 +161,7 @@ function Site({ id, tab, sub }) {
   const check = async () => { stop.current = false; const d = R.doc, m = R.media; setChecking({ at: 0, of: 0, name: '' }); try { const r = await checkSite({ doc: d, media: m, siteId: id, onProgress: (at, of, name) => setChecking({ at, of, name }), cancelled: () => stop.current }); if (!r) return null; const x = { ...r, doc: d, media: m }; setFull(x); return x; } finally { setChecking(null); } };
   const S = {
     quick, full, checking, check, stopCheck: () => { stop.current = true; }, describe: (mid) => new Promise((res) => setDesc({ id: mid, res })),
-    siteId: id, site, doc, media, setMedia, locks, setLocks, keyed, setKeyed, pageId, sel, setSel, editPage, setEditPage, scroll, resend, where, save, update, findSection, undo: step('past', 'next'), redo: step('next', 'past'), canUndo: R.past.length > 0, canRedo: R.next.length > 0,
+    now: () => R.doc, siteId: id, site, doc, media, setMedia, locks, setLocks, keyed, setKeyed, pageId, sel, setSel, editPage, setEditPage, scroll, resend, where, save, update, findSection, undo: step('past', 'next'), redo: step('next', 'past'), canUndo: R.past.length > 0, canRedo: R.next.length > 0,
     openPage: (p) => { setPageId(p); setSel(null); },
     sectionAction: (a, sid) => {
       if (a === 'del' && sel === sid) setSel(null);

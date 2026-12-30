@@ -128,6 +128,8 @@ export function videoItem(c, it, r) {
   if (w) return `<figure class="vi"><div class="im">${it.loop ? clip(c, { ...w, still: poster }, r === 'auto' ? '16/9' : r) : playBtn(c, w, it.title, r === 'auto' ? '16/9' : r, poster)}</div>${fc}${script(it.script, it.title)}</figure>`;
   if (e) {
     const er = r === 'auto' ? e.ratio || '16/9' : r;
+    // With a cover image the embedded player waits behind it, like a YouTube one, and loads when the cover is clicked.
+    if (e.src && poster) return `<figure class="vi"><div class="im">${playBtn(c, { embed: e.src }, it.title || e.title, er, poster)}</div>${fc}${script(it.script, it.title)}</figure>`;
     if (e.src) return `<figure class="vi"><div class="im vemb" style="aspect-ratio:${er}"><iframe src="${esc(e.src)}" title="${esc(it.title || e.title || 'Video')}" allow="autoplay; fullscreen; picture-in-picture; encrypted-media; clipboard-write" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>${fc}${script(it.script, it.title)}</figure>`;
     if (c.edit) return `<figure class="vi"><div class="ph" style="aspect-ratio:${er}"><span>Placard can only show iframe codes, because it cannot check a script. Ask the video site for its iframe code, or link to the video.</span></div>${fc}</figure>`;
   }
